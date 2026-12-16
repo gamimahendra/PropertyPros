@@ -88,6 +88,27 @@ builder.Services
             NameClaimType = "name",
             RoleClaimType = ClaimTypes.Role
         };
+        // Every request re-checks the account: deactivated users, changed roles and signed-out tokens are refused at once.
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async ctx =>
+            {
+                var principal = ctx.Principal!;
+                var token = ctx.SecurityToken as Microsoft.IdentityModel.JsonWebTokens.JsonWebToken;
+                if (!int.TryParse(principal.FindFirstValue("sub"), out var userId) || token is null)
+                {
+                    ctx.Fail("Invalid session.");
+                    return;
+                }
+                var issued = long.TryParse(principal.FindFirstValue(AppClaims.IssuedAtMs), out var ms)
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime
+                    : token.IssuedAt;
+                int? agentId = int.TryParse(principal.FindFirstValue(AppClaims.AgentId), out var a) ? a : null;
+                var guard = ctx.HttpContext.RequestServices.GetRequiredService<ISessionGuard>();
+                if (!await guard.IsValidAsync(userId, principal.FindFirstValue(ClaimTypes.Role), agentId, issued, ctx.HttpContext.RequestAborted))
+                    ctx.Fail("Your session has ended. Please sign in again.");
+            }
+        };
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -118,6 +139,10 @@ if (!string.IsNullOrWhiteSpace(config["Site:TimeZone"]))
     BusinessTime.TimeZone = BusinessTime.Resolve(config["Site:TimeZone"]!);
 
 // ───────────── Pipeline ─────────────
+builder.Services.AddScoped<PropertyPro.Api.PropertyCreation>();
+builder.Services.AddSingleton<PropertyPro.Api.MailSender>();
+builder.Services.AddSingleton<PropertyPro.Api.PasswordResetTokens>();
+builder.Services.AddHostedService<PropertyPro.Api.PropertyMailWorker>();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
@@ -149,9 +174,9 @@ app.MapControllers();
 if (generatedDevKey)
     app.Logger.LogWarning("Jwt:Key is not configured — using a temporary development key. Run: dotnet user-secrets set \"Jwt:Key\" \"<random 48+ chars>\"");
 
-// The schema is created by Database/PropertyPro_CompleteSetup.sql; startup only checks the connection,
-// ensures the role rows exist and (optionally) creates the first administrator from Bootstrap:* secrets.
-await app.Services.InitialiseDatabaseAsync(app.Logger);
+// Legacy bootstrap requires explicit opt-in. Builder Leads deployment is manual.
+if (app.Configuration.GetValue<bool>("Bootstrap:EnableStartupSeed"))
+    await app.Services.InitialiseDatabaseAsync(app.Logger);
 
 app.Run();
 

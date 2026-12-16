@@ -11,7 +11,7 @@ namespace PropertyPro.Api.Controllers;
 [ApiController]
 [Authorize(Policy = Policies.Staff)]
 [Route("api/properties")]
-public class PropertiesController(PropertyService service) : ControllerBase
+public class PropertiesController(PropertyService service, PropertyCreation creation) : ControllerBase
 {
     private const long MaxUpload = 105 * 1024 * 1024;
 
@@ -28,7 +28,8 @@ public class PropertiesController(PropertyService service) : ControllerBase
     /// <summary>Public search (same filters as /api/public/properties): only Available, Under Offer, Sold and Rented listings.</summary>
     [HttpGet("search")]
     [AllowAnonymous]
-    public Task<PagedResult<PropertyCardDto>> Search([FromQuery] PropertySearchQuery query, CancellationToken ct) => service.SearchPublicAsync(query, ct);
+    public Task<ActionResult<PagedResult<PropertyCardDto>>> Search([FromQuery] PropertySearchQuery query) =>
+        PublicSearchResponse.RunAsync(HttpContext, ct => service.SearchPublicAsync(query, ct));
 
     /// <summary>Listing counts per status (plus "All") for the admin filter tabs.</summary>
     [HttpGet("counts")]
@@ -43,9 +44,10 @@ public class PropertiesController(PropertyService service) : ControllerBase
 
     [HttpPost]
     [Authorize(Policy = Policies.PropertyEditors)]
-    public async Task<ActionResult<PropertyDetailDto>> Create(PropertyUpsertDto dto, CancellationToken ct)
+    public async Task<ActionResult<PropertyDetailDto>> Create(PropertyUpsertDto dto, [FromQuery] Guid? submissionId, CancellationToken ct)
     {
-        var created = await service.CreateAsync(dto, ct);
+        if (submissionId == Guid.Empty) return BadRequest("Invalid submission ID.");
+        var created = await creation.SaveAsync(dto, submissionId ?? Guid.NewGuid(), ct);
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
     }
 

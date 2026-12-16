@@ -445,8 +445,11 @@ public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditS
                   ?? throw new NotFoundException("Document", documentId);
         if (!doc.IsPublic)
         {
+            // Private documents (title deeds, agreements…) are for staff only: Admin, Sales, or the agent who owns the listing.
+            // Website (Customer) accounts are signed in too, so "authenticated" alone is not enough.
             if (!currentUser.IsAuthenticated) throw new ForbiddenException("Please sign in to download this document.");
-            if (currentUser.IsAgent && doc.Property?.AgentId != currentUser.AgentId) throw new ForbiddenException();
+            var allowed = currentUser.IsAdmin || currentUser.IsSales || (currentUser.IsAgent && doc.Property?.AgentId == currentUser.AgentId);
+            if (!allowed) throw new ForbiddenException("This document is private.");
         }
         var stream = await storage.OpenReadAsync(DocumentFolder, doc.StoredFileName, ct) ?? throw new NotFoundException("File", doc.FileName);
         if (currentUser.IsAuthenticated) await audit.LogAsync("DocumentDownloaded", nameof(PropertyDocument), doc.Id, doc.Title, ct);

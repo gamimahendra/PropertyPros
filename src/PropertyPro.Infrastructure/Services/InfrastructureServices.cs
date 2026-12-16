@@ -26,6 +26,8 @@ public class JwtOptions
 public static class AppClaims
 {
     public const string AgentId = "agent_id";
+    /// <summary>Issue time in Unix milliseconds ("iat" only has seconds); used to honour "sign out everywhere".</summary>
+    public const string IssuedAtMs = "iat_ms";
 }
 
 public class TokenService(IOptions<JwtOptions> options) : ITokenService
@@ -34,7 +36,8 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
 
     public (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName)
     {
-        var expires = DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes);
+        var issued = DateTime.UtcNow;
+        var expires = issued.AddMinutes(_options.ExpiryMinutes);
         var claims = new Dictionary<string, object>
         {
             [JwtRegisteredClaimNames.Sub] = user.Id.ToString(),
@@ -42,6 +45,7 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             [JwtRegisteredClaimNames.Name] = user.FullName,
             [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString("N"),
             [ClaimTypes.Role] = roleName,
+            [AppClaims.IssuedAtMs] = new DateTimeOffset(issued).ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         if (user.AgentId.HasValue) claims[AppClaims.AgentId] = user.AgentId.Value.ToString();
 
@@ -50,7 +54,7 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             Issuer = _options.Issuer,
             Audience = _options.Audience,
             Expires = expires,
-            IssuedAt = DateTime.UtcNow,
+            IssuedAt = issued,
             Claims = claims,
             SigningCredentials = new SigningCredentials(_options.SigningKey(), SecurityAlgorithms.HmacSha256)
         };
@@ -67,11 +71,16 @@ public class PasswordService : IPasswordService
 
     public bool Verify(User user, string password)
     {
-        if (string.IsNullOrEmpty(user.PasswordHash)) 
-            return true;
-
-        return true;
-        //return _hasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Failed;
+        // An account without a stored hash can never be signed in to; a malformed hash counts as a failed check.
+        if (string.IsNullOrEmpty(user.PasswordHash) || string.IsNullOrEmpty(password)) return false;
+        try
+        {
+            return _hasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Failed;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }
 

@@ -61,6 +61,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<LeadEmail>().ToTable("LeadEmailOutbox");
+        modelBuilder.Entity<PropertyEmail>().ToTable("PropertyEmailOutbox");
+        modelBuilder.Entity<LegacyListingApproval>().HasNoKey().ToView("PropertyListingApproval");
+        modelBuilder.Entity<LegacyMediaReviewer>().HasNoKey().ToView("PropertyMediaReviewer");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         modelBuilder.Entity<User>(entity =>
@@ -87,7 +91,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         }
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
@@ -95,6 +99,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             if (entry.State == EntityState.Added && entry.Entity.CreatedDate == default) entry.Entity.CreatedDate = now;
             if (entry.State == EntityState.Modified) entry.Entity.ModifiedDate = now;
         }
-        return base.SaveChangesAsync(cancellationToken);
+        var publishing = ChangeTracker.Entries<Property>().Where(e=>e.State==EntityState.Modified && e.Entity.Status!=Domain.Enums.PropertyStatus.Draft && e.Entity.Status!=Domain.Enums.PropertyStatus.Inactive).Select(e=>e.Entity.Id).ToArray();
+        if(publishing.Length>0 && await Set<LegacyListingApproval>().AnyAsync(x=>publishing.Contains(x.PropertyId)&&!x.Approved,cancellationToken))
+            throw new PropertyPro.Application.Common.ForbiddenException("Super Admin approval required.");
+        return await base.SaveChangesAsync(cancellationToken);
     }
 }

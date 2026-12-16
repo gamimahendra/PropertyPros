@@ -1,3 +1,4 @@
+using PropertyPro.Infrastructure.Persistence;
 using System.Text;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Authorization;
@@ -21,8 +22,8 @@ public class PublicController(PropertyService properties, AgentService agents, P
 {
     [HttpGet("properties")]
     [ResponseCache(Duration = 30, VaryByQueryKeys = ["*"])]
-    public Task<PagedResult<PropertyCardDto>> Search([FromQuery] PropertySearchQuery query, CancellationToken ct) =>
-        properties.SearchPublicAsync(query, ct);
+    public Task<ActionResult<PagedResult<PropertyCardDto>>> Search([FromQuery] PropertySearchQuery query) =>
+        PublicSearchResponse.RunAsync(HttpContext, ct => properties.SearchPublicAsync(query, ct));
 
     [HttpGet("properties/{slugOrId}")]
     public Task<PropertyDetailDto> Get(string slugOrId, CancellationToken ct) => properties.GetPublicAsync(slugOrId, ct);
@@ -87,9 +88,17 @@ public class PublicController(PropertyService properties, AgentService agents, P
 public class FilesController(PropertyService properties, AgentService agents) : ControllerBase
 {
     [HttpGet("media/{storedFileName}")]
-    [ResponseCache(Duration = 86400)]
-    public async Task<IActionResult> Media(string storedFileName, CancellationToken ct)
+    [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Media(string storedFileName,[FromServices] AppDbContext db, CancellationToken ct)
     {
+        var blocked=await (from m in db.PropertyMedia join l in db.Set<LegacyListingApproval>() on m.PropertyId equals l.PropertyId
+            join p in db.Properties.IgnoreQueryFilters() on m.PropertyId equals p.Id
+            where m.StoredFileName==storedFileName && (!l.Approved||p.IsDeleted||(!PropertyService.PublicStatuses.Contains(p.Status) && p.Status!=PropertyPro.Domain.Enums.PropertyStatus.Sold && p.Status!=PropertyPro.Domain.Enums.PropertyStatus.Rented))
+            select m.Id).AnyAsync(ct);
+        if(blocked){
+            var claim=User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value??User.FindFirst("sub")?.Value;
+            if(!User.IsInRole("Admin")||!int.TryParse(claim,out var id)||!await db.Users.AnyAsync(u=>u.Id==id&&u.IsActive&&u.Role!.Name=="Admin"&&db.Set<LegacyMediaReviewer>().Any(g=>g.UserId==u.Id),ct))return NotFound();
+        }else if(!await db.Set<LegacyListingApproval>().AnyAsync(l=>db.PropertyMedia.Any(m=>m.PropertyId==l.PropertyId&&m.StoredFileName==storedFileName),ct))Response.Headers.CacheControl="public,max-age=86400";
         var file = await properties.OpenMediaFileAsync(storedFileName, ct);
         return File(file.Content, file.ContentType, enableRangeProcessing: true);
     }

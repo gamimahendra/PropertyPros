@@ -33,9 +33,14 @@ public class AuthController(AuthService service) : ControllerBase
 
     [HttpPost("change-password")]
     [Authorize]
-    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
+    public Task<LoginResponse> ChangePassword(ChangePasswordRequest request, CancellationToken ct) => service.ChangePasswordAsync(request, ct);
+
+    /// <summary>Signs the caller out on the server: all of their existing tokens stop working.</summary>
+    [HttpPost("logout")]
+    [Authorize]
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        await service.ChangePasswordAsync(request, ct);
+        await service.LogoutAsync(ct);
         return NoContent();
     }
 }

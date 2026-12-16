@@ -67,3 +67,17 @@ public interface IPasswordService
     string Hash(User user, string password);
     bool Verify(User user, string password);
 }
+
+/// <summary>
+/// Decides on every request whether a signed-in session (JWT) is still valid: the account must still exist, be active,
+/// have the same role and agent link as when the token was issued, and the token must be newer than the user's last
+/// "sign out everywhere" (logout, password change or reset, deactivation).
+/// </summary>
+public interface ISessionGuard
+{
+    Task<bool> IsValidAsync(int userId, string? role, int? agentId, DateTime issuedAtUtc, CancellationToken ct = default);
+    /// <summary>Invalidates every token issued to the user up to now.</summary>
+    Task RevokeAllAsync(int userId, CancellationToken ct = default);
+    /// <summary>Re-reads the user on their next request (after a role, agent link or active-flag change).</summary>
+    void Forget(int userId);
+}

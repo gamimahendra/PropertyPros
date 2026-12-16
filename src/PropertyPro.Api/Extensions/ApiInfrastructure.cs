@@ -57,7 +57,8 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict"),
             UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
-            OperationCanceledException => (499, "Request cancelled"),
+            OperationCanceledException when context.RequestAborted.IsCancellationRequested =>
+                (StatusCodes.Status499ClientClosedRequest, "Request cancelled"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
         };
 

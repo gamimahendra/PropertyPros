@@ -152,44 +152,198 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
     };
 
     /// <summary>Recent business activity, newest first. Agents only see entries about their own records. Logins etc. are excluded.</summary>
-    public async Task<IReadOnlyList<ActivityLogEntryDto>> ActivityAsync(int take, CancellationToken ct)
+
+    public async Task<IReadOnlyList<ActivityLogEntryDto>> ActivityAsync(
+        int take,
+        CancellationToken ct)
     {
         take = Math.Clamp(take, 1, 200);
+
         var types = EntityKeys.Keys.ToList();
-        var q = db.AuditLogs.AsNoTracking().Where(a => types.Contains(a.EntityType) && a.Details != null && a.Action != "MediaUploaded");
+
+        var q = db.AuditLogs
+            .AsNoTracking()
+            .Where(a =>
+                types.Contains(a.EntityType) &&
+                a.Details != null &&
+                a.Action != "MediaUploaded");
+
+        // Agent-specific activity filtering
         if (AgentScope is { } agentId)
         {
-            var leadIds = (await Leads().Select(l => l.Id).ToListAsync(ct)).Select(i => i.ToString()).ToList();
-            var propIds = (await Props().Select(p => p.Id).ToListAsync(ct)).Select(i => i.ToString()).ToList();
-            var visitIds = (await Visits().Select(v => v.Id).ToListAsync(ct)).Select(i => i.ToString()).ToList();
-            var fuIds = (await FollowUps().Select(f => f.Id).ToListAsync(ct)).Select(i => i.ToString()).ToList();
-            var me = agentId.ToString();
-            q = q.Where(a => (a.EntityType == nameof(Lead) && leadIds.Contains(a.EntityId!)) || (a.EntityType == nameof(Property) && propIds.Contains(a.EntityId!)) ||
-                             (a.EntityType == nameof(SiteVisit) && visitIds.Contains(a.EntityId!)) || (a.EntityType == nameof(FollowUp) && fuIds.Contains(a.EntityId!)) ||
-                             (a.EntityType == nameof(Agent) && a.EntityId == me) || a.UserId == currentUser.UserId);
-        }
-        var rows = await q.OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).Take(take).ToListAsync(ct);
+            var scopedLeadIds = (await Leads()
+                .Select(l => l.Id)
+                .ToListAsync(ct))
+                .Select(id => id.ToString())
+                .ToList();
 
-        // Links only for records that still exist.
-        int? Id(AuditLog a) => int.TryParse(a.EntityId, out var v) ? v : null;
-        var ids = rows.Select(r => (r.EntityType, Id: Id(r))).Where(x => x.Id.HasValue).ToList();
-        var liveProps = await db.Properties.Where(p => ids.Where(i => i.EntityType == nameof(Property)).Select(i => i.Id!.Value).Contains(p.Id)).Select(p => p.Id).ToListAsync(ct);
-        var liveLeads = await db.Leads.Where(l => ids.Where(i => i.EntityType == nameof(Lead)).Select(i => i.Id!.Value).Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
-        var liveCustomers = await db.Customers.Where(c => ids.Where(i => i.EntityType == nameof(Customer)).Select(i => i.Id!.Value).Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
-        var liveAgents = await db.Agents.Where(c => ids.Where(i => i.EntityType == nameof(Agent)).Select(i => i.Id!.Value).Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
-        string? Link(AuditLog a) => (a.EntityType, Id(a)) switch
+            var scopedPropertyIds = (await Props()
+                .Select(p => p.Id)
+                .ToListAsync(ct))
+                .Select(id => id.ToString())
+                .ToList();
+
+            var scopedVisitIds = (await Visits()
+                .Select(v => v.Id)
+                .ToListAsync(ct))
+                .Select(id => id.ToString())
+                .ToList();
+
+            var scopedFollowUpIds = (await FollowUps()
+                .Select(f => f.Id)
+                .ToListAsync(ct))
+                .Select(id => id.ToString())
+                .ToList();
+
+            var currentAgentId = agentId.ToString();
+            var currentUserId = currentUser.UserId;
+
+            q = q.Where(a =>
+                (a.EntityType == nameof(Lead) &&
+                    scopedLeadIds.Contains(a.EntityId!)) ||
+
+                (a.EntityType == nameof(Property) &&
+                    scopedPropertyIds.Contains(a.EntityId!)) ||
+
+                (a.EntityType == nameof(SiteVisit) &&
+                    scopedVisitIds.Contains(a.EntityId!)) ||
+
+                (a.EntityType == nameof(FollowUp) &&
+                    scopedFollowUpIds.Contains(a.EntityId!)) ||
+
+                (a.EntityType == nameof(Agent) &&
+                    a.EntityId == currentAgentId) ||
+
+                a.UserId == currentUserId);
+        }
+
+        // Fetch activity records
+        var rows = await q
+            .OrderByDescending(a => a.Timestamp)
+            .ThenByDescending(a => a.Id)
+            .Take(take)
+            .ToListAsync(ct);
+
+        // Parse EntityId safely
+        int? Id(AuditLog a)
         {
-            (nameof(Property), { } i) when liveProps.Contains(i) => $"/admin/properties/{i}",
-            (nameof(Lead), { } i) when liveLeads.Contains(i) => $"/admin/leads/{i}",
-            (nameof(Customer), { } i) when liveCustomers.Contains(i) => $"/admin/customers/{i}",
-            (nameof(Agent), { } i) when liveAgents.Contains(i) => $"/admin/agents/{i}",
-            (nameof(SiteVisit), _) => "/admin/site-visits",
-            (nameof(FollowUp), _) => "/admin/follow-ups",
-            (nameof(AppSetting), _) => "/admin/settings",
-            _ => null
-        };
-        return rows.Select(a => new ActivityLogEntryDto(a.Id, a.Timestamp, EntityKeys[a.EntityType], Id(a), a.Action, a.Details ?? a.Action, a.UserName, Link(a))).ToList();
+            return int.TryParse(a.EntityId, out var value)
+                ? value
+                : null;
+        }
+
+        // Prepare entity IDs in memory
+        var ids = rows
+            .Select(r => new
+            {
+                r.EntityType,
+                Id = Id(r)
+            })
+            .Where(x => x.Id.HasValue)
+            .ToList();
+
+        // Extract IDs separately before EF Core queries
+        var propertyIds = ids
+            .Where(x => x.EntityType == nameof(Property))
+            .Select(x => x.Id!.Value)
+            .Distinct()
+            .ToList();
+
+        var leadIds = ids
+            .Where(x => x.EntityType == nameof(Lead))
+            .Select(x => x.Id!.Value)
+            .Distinct()
+            .ToList();
+
+        var customerIds = ids
+            .Where(x => x.EntityType == nameof(Customer))
+            .Select(x => x.Id!.Value)
+            .Distinct()
+            .ToList();
+
+        var agentIds = ids
+            .Where(x => x.EntityType == nameof(Agent))
+            .Select(x => x.Id!.Value)
+            .Distinct()
+            .ToList();
+
+        // Check which linked records still exist
+        var liveProps = propertyIds.Count == 0
+            ? new List<int>()
+            : await db.Properties
+                .Where(p => propertyIds.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+
+        var liveLeads = leadIds.Count == 0
+            ? new List<int>()
+            : await db.Leads
+                .Where(l => leadIds.Contains(l.Id))
+                .Select(l => l.Id)
+                .ToListAsync(ct);
+
+        var liveCustomers = customerIds.Count == 0
+            ? new List<int>()
+            : await db.Customers
+                .Where(c => customerIds.Contains(c.Id))
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+
+        var liveAgents = agentIds.Count == 0
+            ? new List<int>()
+            : await db.Agents
+                .Where(a => agentIds.Contains(a.Id))
+                .Select(a => a.Id)
+                .ToListAsync(ct);
+
+        // Generate navigation links only for existing records
+        string? Link(AuditLog a)
+        {
+            return (a.EntityType, Id(a)) switch
+            {
+                (nameof(Property), { } id)
+                    when liveProps.Contains(id)
+                    => $"/admin/properties/{id}",
+
+                (nameof(Lead), { } id)
+                    when liveLeads.Contains(id)
+                    => $"/admin/leads/{id}",
+
+                (nameof(Customer), { } id)
+                    when liveCustomers.Contains(id)
+                    => $"/admin/customers/{id}",
+
+                (nameof(Agent), { } id)
+                    when liveAgents.Contains(id)
+                    => $"/admin/agents/{id}",
+
+                (nameof(SiteVisit), _)
+                    => "/admin/site-visits",
+
+                (nameof(FollowUp), _)
+                    => "/admin/follow-ups",
+
+                (nameof(AppSetting), _)
+                    => "/admin/settings",
+
+                _ => null
+            };
+        }
+
+        // Map database records to DTOs
+        return rows
+            .Select(a => new ActivityLogEntryDto(
+                a.Id,
+                a.Timestamp,
+                EntityKeys[a.EntityType],
+                Id(a),
+                a.Action,
+                a.Details ?? a.Action,
+                a.UserName,
+                Link(a)))
+            .ToList();
     }
+
 
     // ───────────── Notifications ─────────────
 

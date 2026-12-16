@@ -8,7 +8,7 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Application.Services;
 
-public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IPasswordService passwords, IFileStorage storage)
+public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IPasswordService passwords, IFileStorage storage, ISessionGuard sessions)
 {
     public const string PhotoFolder = "agents";
     private const string PhotoPrefix = "/api/files/agents/";
@@ -208,6 +208,7 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         agent.IsActive = false;
         agent.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        await EndSessionsAsync(id, ct);
         await audit.LogAsync("Deactivated", nameof(Agent), id, $"Agent {agent.FullName} deactivated · work {(target is null ? "unassigned" : $"moved to {target.FullName}")}.", ct);
         return await db.Agents.AsNoTracking().Where(a => a.Id == id).Select(Projections.AgentItem).FirstAsync(ct);
     }
@@ -233,7 +234,15 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         agent.IsActive = false;
         agent.DeletedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        await EndSessionsAsync(id, ct);
         await audit.LogAsync("Deleted", nameof(Agent), id, $"Agent {agent.FullName} deleted{(target is null ? "" : $" · work moved to {target.FullName}")}.", ct);
+    }
+
+    /// <summary>Signs out the agent's login everywhere (its user was just disabled).</summary>
+    private async Task EndSessionsAsync(int agentId, CancellationToken ct)
+    {
+        foreach (var userId in await db.Users.Where(u => u.AgentId == agentId).Select(u => u.Id).ToListAsync(ct))
+            await sessions.RevokeAllAsync(userId, ct);
     }
 
     /// <summary>Creates the agent's sign-in (role Agent) or resets its password. Only a PBKDF2 hash is stored.</summary>
@@ -251,6 +260,7 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
         await db.SaveChangesAsync(ct);
+        if (!created) await sessions.RevokeAllAsync(user.Id, ct);
         await audit.LogAsync("LoginUpdated", nameof(Agent), agent.Id, $"Agent {agent.FullName}: sign-in {(created ? "created" : "password reset")}.", ct);
     }
 

@@ -33,6 +33,8 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddMemoryCache();
+        services.AddScoped<ISessionGuard, SessionGuard>();
         services.AddScoped<DbSeeder>();
 
         // Application services

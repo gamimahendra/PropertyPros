@@ -7,7 +7,7 @@ using PropertyPro.Domain.Entities;
 
 namespace PropertyPro.Application.Services;
 
-public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser)
+public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions)
 {
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -91,15 +91,31 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
         return new CurrentUserDto(user.Id, user.FullName, user.Email, user.Role?.Name ?? "", user.AgentId, user.Phone);
     }
 
-    public async Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct)
+    /// <summary>
+    /// Changes the caller's password, signs out every other session of the account and returns a fresh token
+    /// for the current browser so the person stays signed in here.
+    /// </summary>
+    public async Task<LoginResponse> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct)
     {
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == currentUser.UserId, ct) ?? throw new NotFoundException("User", currentUser.UserId ?? 0);
+        var user = await db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == currentUser.UserId, ct) ?? throw new NotFoundException("User", currentUser.UserId ?? 0);
         if (!passwords.Verify(user, request.CurrentPassword)) throw new ValidationException("currentPassword", "Current password is incorrect.");
         PasswordPolicy.Validate(request.NewPassword, "newPassword");
         user.PasswordHash = passwords.Hash(user, request.NewPassword);
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        await sessions.RevokeAllAsync(user.Id, ct);
         await audit.LogAsync("PasswordChanged", nameof(User), user.Id, null, ct);
+        var role = user.Role?.Name ?? RoleNames.Sales;
+        var (token, expires) = tokens.CreateToken(user, role);
+        return new LoginResponse(token, expires, new CurrentUserDto(user.Id, user.FullName, user.Email, role, user.AgentId, user.Phone));
+    }
+
+    /// <summary>Server-side sign-out: every token issued to the caller so far stops working.</summary>
+    public async Task LogoutAsync(CancellationToken ct)
+    {
+        if (currentUser.UserId is not { } id) return;
+        await sessions.RevokeAllAsync(id, ct);
+        await audit.LogAsync("Logout", nameof(User), id, null, ct);
     }
 }
 
@@ -112,7 +128,7 @@ public static class PasswordPolicy
     }
 }
 
-public class UserService(IAppDbContext db, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser)
+public class UserService(IAppDbContext db, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions)
 {
     public static readonly Dictionary<string, string[]> RolePermissions = new()
     {
@@ -157,13 +173,17 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
         if (id == currentUser.UserId && (!dto.IsActive || await RoleNameAsync(dto.RoleId, ct) != RoleNames.Admin))
             throw new ValidationException(nameof(dto.RoleId), "You cannot remove your own administrator access.");
         await ApplyAsync(user, dto, ct);
-        if (!string.IsNullOrWhiteSpace(dto.Password))
+        var passwordReset = !string.IsNullOrWhiteSpace(dto.Password);
+        if (passwordReset)
         {
-            PasswordPolicy.Validate(dto.Password, nameof(dto.Password));
-            user.PasswordHash = passwords.Hash(user, dto.Password);
+            PasswordPolicy.Validate(dto.Password!, nameof(dto.Password));
+            user.PasswordHash = passwords.Hash(user, dto.Password!);
         }
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        // A reset password or a deactivated account ends existing sessions; a role change is picked up on the next request.
+        if (passwordReset || !user.IsActive) await sessions.RevokeAllAsync(id, ct);
+        else sessions.Forget(id);
         await audit.LogAsync("Updated", nameof(User), id, user.Email, ct);
         return (await ListAsync(ct)).First(u => u.Id == id);
     }
@@ -175,6 +195,7 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
         user.IsActive = false; // users are deactivated, never physically removed, to keep the audit trail intact
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        await sessions.RevokeAllAsync(id, ct);
         await audit.LogAsync("Deactivated", nameof(User), id, user.Email, ct);
     }
 
