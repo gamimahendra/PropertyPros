@@ -1,0 +1,243 @@
+<!-- ───────── Hero (Layout 1) ───────── -->
+<section class="hero" [style.--hero-img]="'url(' + heroImage + ')'">
+  <div class="container hero__in">
+    <div class="hero__copy">
+      <span class="hero__eyebrow">Ahmedabad · Gandhinagar</span>
+      <h1>Find Your<br />Perfect Property</h1>
+      <p>PropertyPro brings verified homes, rentals and commercial spaces together with trusted local agents — search, compare and plan your EMI in one place.</p>
+    </div>
+
+    <form class="hero__search" (submit)="$event.preventDefault(); search()" role="search" aria-label="Property search">
+      <div class="hero__tabs" role="tablist" aria-label="Search type" (keydown)="onTabKey($event)">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" [id]="'hero-tab-' + t.id" [class.is-active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" [attr.tabindex]="tab() === t.id ? 0 : -1" (click)="selectTab(t.id)">{{ t.label }}</button>
+        }
+      </div>
+      <div class="hero__fields">
+        <div class="hero__field">
+          <label for="h-loc">Location</label>
+          <select id="h-loc" class="hero__select" [value]="locationId() ?? ''" (change)="locationId.set(numOrNull($event))">
+            @for (o of locationOptions(); track o.id) { <option [value]="o.id ?? ''" [selected]="o.id === locationId()">{{ o.name }}</option> }
+          </select>
+        </div>
+        <div class="hero__field">
+          <label for="h-type">Property Type</label>
+          <select id="h-type" class="hero__select" (change)="type.set(strOrNull($event))">
+            @for (o of typeOptions(); track o.id) { <option [value]="o.id ?? ''" [selected]="o.id === type()">{{ o.name }}</option> }
+          </select>
+        </div>
+        @if (tab() !== 'commercial') {
+        <div class="hero__field hero__field--sm">
+          <label for="h-bhk">Bedrooms</label>
+          <select id="h-bhk" class="hero__select" (change)="bhk.set(numOrNull($event))">
+            @for (o of bhkOptions; track o.id) { <option [value]="o.id ?? ''" [selected]="o.id === bhk()">{{ o.name }}</option> }
+          </select>
+        </div>
+        }
+        <div class="hero__field">
+          <label for="h-budget">Budget</label>
+          <select id="h-budget" class="hero__select" (change)="budget.set($any($event.target).value)">
+            @for (o of budgetOptions(); track o.id) { <option [value]="o.id" [selected]="o.id === budget()">{{ o.name }}</option> }
+          </select>
+        </div>
+        <button type="submit" class="btn btn--accent btn--lg hero__go"><app-icon name="search" [size]="18" /> Search</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- Trust strip -->
+<section class="trust">
+  <div class="container trust__in">
+    @for (t of trust; track t.title) {
+      <div class="trust__item">
+        <span class="trust__icon"><app-icon [name]="t.icon" [size]="20" /></span>
+        <div><strong>{{ t.title }}</strong><span>{{ t.text }}</span></div>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- ───────── Featured properties ───────── -->
+<section class="sec">
+  <div class="container">
+    <div class="section-title">
+      <div><span class="eyebrow">Hand-picked</span><h2>Featured Properties</h2><p>Verified premium listings our agents recommend this week.</p></div>
+      <a routerLink="/properties" [queryParams]="{ sort: 'featured' }" class="link-btn">View All Properties <app-icon name="arrow-right" [size]="15" /></a>
+    </div>
+    @if (featured(); as f) {
+      @if (f.error) {
+        <app-empty-state icon="alert" title="Listings are temporarily unavailable" message="We could not load featured properties. Please refresh the page in a moment." />
+      } @else {
+        <div class="card-grid">
+          @for (p of f.items; track p.id) { <app-property-card [property]="p" /> }
+        </div>
+      }
+    } @else {
+      <app-loading-state variant="cards" [count]="4" />
+    }
+  </div>
+</section>
+
+<!-- ───────── Metrics + categories (Layout 5) ───────── -->
+<section class="brand-band">
+  <div class="container">
+    <div class="metrics">
+      <div><strong>{{ company.happyClients }}</strong><span>Happy Clients</span></div>
+      <div><strong>{{ stats()?.propertiesListed ?? '—' }}</strong><span>Properties Listed</span></div>
+      <div><strong>{{ stats()?.verifiedAgents ?? '—' }}</strong><span>Verified Agents</span></div>
+      <div><strong>{{ stats()?.projects ?? '—' }}</strong><span>New Projects</span></div>
+      <div><strong>{{ stats()?.localities ?? '—' }}</strong><span>Localities Covered</span></div>
+    </div>
+    <div class="cats">
+      @for (c of categories; track c.title) {
+        <a class="cat" [routerLink]="['/properties']" [queryParams]="c.query">
+          <div class="cat__text"><h3>{{ c.title }}</h3><p>{{ c.sub }}</p><span class="cat__go">Explore <app-icon name="arrow-right" [size]="14" /></span></div>
+          <img [src]="img(c.img, 400)" [alt]="c.title + ' properties'" loading="lazy" appImgFallback />
+        </a>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- ───────── Popular localities ───────── -->
+<section class="sec">
+  <div class="container">
+    <div class="section-title">
+      <div><span class="eyebrow">Explore Ahmedabad</span><h2>Popular Locations</h2><p>Browse verified listings in the city's most sought-after neighbourhoods.</p></div>
+      <a routerLink="/map-search" class="link-btn"><app-icon name="map" [size]="15" /> Open Map Search</a>
+    </div>
+    <div class="locs">
+      @for (l of popularLocalities(); track l.id) {
+        <a class="loc" [routerLink]="['/properties']" [queryParams]="{ localityIds: l.id }">
+          <span class="loc__pin"><app-icon name="map-pin" [size]="18" /></span>
+          <span><strong>{{ l.name }}</strong><small>{{ l.count }} {{ l.count === 1 ? 'property' : 'properties' }}</small></span>
+          <app-icon name="chevron-right" [size]="16" class="loc__arrow" />
+        </a>
+      } @empty {
+        @for (i of [1,2,3,4]; track i) { <div class="loc skeleton" style="height:68px"></div> }
+      }
+    </div>
+  </div>
+</section>
+
+<!-- ───────── Tools: finder + EMI ───────── -->
+<section class="sec sec--tight">
+  <div class="container tools">
+    <div class="tool tool--finder">
+      <span class="tool__icon"><app-icon name="sparkles" [size]="22" /></span>
+      <h3>Not sure where to start?</h3>
+      <p>Answer 6 quick questions and our Smart Property Finder will shortlist homes that match your budget, location and lifestyle.</p>
+      <a routerLink="/property-finder" class="btn btn--white">Try Smart Finder <app-icon name="arrow-right" [size]="16" /></a>
+    </div>
+    <div class="tool tool--emi">
+      <span class="tool__icon"><app-icon name="calculator" [size]="22" /></span>
+      <h3>Plan your home loan</h3>
+      <p>Estimate your monthly EMI, total interest and down payment before you shortlist.</p>
+      <a routerLink="/emi-calculator" class="btn btn--primary">Open EMI Calculator</a>
+    </div>
+    <div class="tool tool--compare">
+      <span class="tool__icon"><app-icon name="compare" [size]="22" /></span>
+      <h3>Compare side by side</h3>
+      <p>Add up to 3 properties with the compare icon on any card to see price, area and amenities together.</p>
+      <a routerLink="/properties" class="btn btn--outline">Browse Properties</a>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── Latest ───────── -->
+<section class="sec">
+  <div class="container">
+    <div class="section-title">
+      <div><span class="eyebrow">Just listed</span><h2>Recently Added Properties</h2><p>Fresh homes and commercial spaces added by our agents.</p></div>
+      <div class="segmented latest-toggle" role="group" aria-label="Filter latest properties">
+        <button type="button" [class.is-active]="latestPurpose() === null" (click)="latestPurpose.set(null)">All</button>
+        <button type="button" [class.is-active]="latestPurpose() === 'Sale'" (click)="latestPurpose.set('Sale')">Buy</button>
+        <button type="button" [class.is-active]="latestPurpose() === 'Rent'" (click)="latestPurpose.set('Rent')">Rent</button>
+      </div>
+    </div>
+    @if (latest(); as list) {
+      <div class="card-grid">
+        @for (p of list; track p.id) { <app-property-card [property]="p" /> }
+        @empty { <app-empty-state icon="home" title="No listings yet" message="New properties will appear here." /> }
+      </div>
+    } @else {
+      <app-loading-state variant="cards" [count]="4" />
+    }
+    <div class="center mt-3"><a routerLink="/properties" [queryParams]="{ sort: 'latest' }" class="btn btn--outline">View All Properties</a></div>
+  </div>
+</section>
+
+<!-- ───────── Buy vs Rent ───────── -->
+<section class="sec sec--tight">
+  <div class="container">
+    <div class="br">
+      @for (b of buyRent; track b.title) {
+        <div class="br__card" [class]="'br__card br__card--' + b.tone">
+          <span class="br__icon"><app-icon [name]="b.tone === 'buy' ? 'key' : 'home'" [size]="22" /></span>
+          <h3>{{ b.title }}</h3>
+          <p>{{ b.text }}</p>
+          <ul>@for (pt of b.points; track pt) { <li><app-icon name="check-circle" [size]="16" /> {{ pt }}</li> }</ul>
+          <a routerLink="/properties" [queryParams]="b.query" class="btn" [class.btn--white]="b.tone === 'buy'" [class.btn--primary]="b.tone === 'rent'">{{ b.cta }} <app-icon name="arrow-right" [size]="15" /></a>
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- ───────── Why choose us ───────── -->
+<section class="sec sec--tight">
+  <div class="container">
+    <div class="section-title section-title--center">
+      <div><span class="eyebrow">Why PropertyPro</span><h2>Why choose PropertyPro</h2><p>Everything you need to buy, sell or rent with confidence.</p></div>
+    </div>
+    <div class="why">
+      @for (w of why; track w.title) {
+        <div class="why__item">
+          <span class="why__icon"><app-icon [name]="w.icon" [size]="22" /></span>
+          <h3>{{ w.title }}</h3>
+          <p>{{ w.text }}</p>
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- ───────── Agents ───────── -->
+<section class="sec sec--alt">
+  <div class="container">
+    <div class="section-title">
+      <div><span class="eyebrow">People you can trust</span><h2>Featured Agents</h2><p>RERA-registered consultants who know every lane of the city.</p></div>
+      <a routerLink="/agents" class="link-btn">Meet the Team <app-icon name="arrow-right" [size]="15" /></a>
+    </div>
+    @if (agents(); as list) {
+      <div class="agents">
+        @for (a of list; track a.id) { <div class="card card--pad card--hover"><app-agent-card [agent]="a" /></div> }
+      </div>
+    } @else {
+      <app-loading-state variant="cards" [count]="4" />
+    }
+  </div>
+</section>
+
+<!-- ───────── CTA ───────── -->
+<section class="sec">
+  <div class="container">
+    <div class="cta">
+      <div>
+        <h2>Own a property in Ahmedabad?</h2>
+        <p>List it with PropertyPro and reach thousands of verified buyers and tenants. Free valuation, professional photos and end-to-end support.</p>
+      </div>
+      <div class="cta__actions">
+        <a routerLink="/list-property" class="btn btn--white btn--lg">List Your Property</a>
+        <a routerLink="/contact" class="btn btn--light btn--lg">Talk to Us</a>
+      </div>
+    </div>
+    <div class="contact-strip">
+      <a [href]="'tel:' + company.phone.replace(' ', '')" class="contact-strip__item"><app-icon name="phone" [size]="20" /><span><small>Call us</small>{{ company.phone }}</span></a>
+      <a [href]="'mailto:' + company.email" class="contact-strip__item"><app-icon name="mail" [size]="20" /><span><small>Email</small>{{ company.email }}</span></a>
+      <a routerLink="/contact" class="contact-strip__item"><app-icon name="map-pin" [size]="20" /><span><small>Visit our office</small>{{ company.address }}</span></a>
+      <div class="contact-strip__item"><app-icon name="clock" [size]="20" /><span><small>Office hours</small>{{ company.hours }}</span></div>
+    </div>
+  </div>
+</section>

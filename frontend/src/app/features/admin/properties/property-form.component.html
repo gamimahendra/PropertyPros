@@ -1,0 +1,273 @@
+<div class="admin-page">
+  <app-page-header [title]="isEdit() ? 'Edit Property' : 'Add Property'"
+                   [subtitle]="isEdit() ? (detail()?.propertyCode + ' · ' + (detail()?.title ?? '')) : 'Fill in the sections below. You can save a draft at any time.'"
+                   [backLink]="isEdit() ? ['/admin/properties', propertyId()] : '/admin/properties'" [backLabel]="isEdit() ? 'Back to property' : 'All properties'">
+    @if (isEdit() && (detail()?.status === 'Available' || detail()?.status === 'UnderOffer')) {
+      <a class="btn btn--outline" [routerLink]="['/properties', detail()!.id]" target="_blank"><app-icon name="external" [size]="15" /> View on website</a>
+    }
+  </app-page-header>
+
+  @switch (status()) {
+    @case ('loading') { <app-loading-state [height]="420" /> }
+    @case ('error') { <div class="panel"><app-error-state title="Could not load this property" message="It may have been deleted, or you may not have access to it." (retry)="load(propertyId())" /></div> }
+    @default {
+      <form class="pf-layout" [formGroup]="form" (ngSubmit)="save(null)" novalidate>
+        <nav class="pf-nav" aria-label="Form sections">
+          @for (s of sections; track s.id; let i = $index) {
+            <button type="button" [class.is-active]="activeSection() === s.id" (click)="goTo(s.id)"><span class="n">{{ i + 1 }}</span>{{ s.label }}</button>
+          }
+          <div class="pf-nav__status"><span class="muted text-xs">Status</span><span class="badge badge--pill" [class.badge--green]="isPublic()" [class.badge--gray]="!isPublic()">{{ statusLabels[form.controls.status.value] }}</span></div>
+        </nav>
+
+        <div class="pf-sections">
+          @if (error()) { <div class="form-alert mb-2" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</div> }
+
+          <!-- 1. Basic -->
+          <section class="form-section" id="fs-basic">
+            <div class="form-section__head"><span class="num">1</span><div><h3>Basic Information</h3><p>Title, type and purpose of the listing.</p></div></div>
+            <div class="form-section__body form-grid">
+              <div class="field span-2"><label class="required" for="p-title">Property title</label>
+                <input id="p-title" class="input" formControlName="title" placeholder="e.g. Premium 3 BHK Apartment near Sindhu Bhavan Road" maxlength="150" />
+                <app-field-error [control]="form.controls.title" label="Title" /></div>
+              <div class="field span-2"><span class="label required" id="p-listing">Listing purpose</span>
+                <div class="segmented" role="radiogroup" aria-labelledby="p-listing">
+                  <button type="button" role="radio" [attr.aria-checked]="listing() === 'Buy'" [class.is-active]="listing() === 'Buy'" (click)="setListing('Buy')">Buy</button>
+                  <button type="button" role="radio" [attr.aria-checked]="listing() === 'Rent'" [class.is-active]="listing() === 'Rent'" (click)="setListing('Rent')">Rent</button>
+                  <button type="button" role="radio" [attr.aria-checked]="listing() === 'Commercial'" [class.is-active]="listing() === 'Commercial'" (click)="setListing('Commercial')">Commercial</button>
+                </div>
+                <span class="hint">{{ listing() === 'Buy' ? 'Residential home or plot for sale.' : listing() === 'Rent' ? 'Residential home for rent (monthly).' : 'Office, shop or warehouse — for sale or lease.' }}</span></div>
+              <div class="field"><label class="required" for="p-type">Property type</label>
+                <select id="p-type" class="select" formControlName="propertyType">@for (o of typeOptions(); track o.id) { <option [ngValue]="o.id">{{ o.name }}</option> }</select></div>
+              @if (listing() === 'Commercial') {
+                <div class="field"><span class="label required" id="p-purpose">Commercial deal</span>
+                  <div class="segmented" role="radiogroup" aria-labelledby="p-purpose">
+                    <button type="button" role="radio" [attr.aria-checked]="!isRent()" [class.is-active]="!isRent()" (click)="form.controls.purpose.setValue('Sale'); form.markAsDirty()">For Sale</button>
+                    <button type="button" role="radio" [attr.aria-checked]="isRent()" [class.is-active]="isRent()" (click)="form.controls.purpose.setValue('Rent'); form.markAsDirty()">For Lease</button>
+                  </div></div>
+              }
+              <label class="switch span-2"><input type="checkbox" formControlName="isProject" /><span class="track"></span> This is a new project / builder launch</label>
+              @if (form.controls.isProject.value) {
+                <div class="field"><label for="p-proj">Project name</label><input id="p-proj" class="input" formControlName="projectName" /></div>
+                <div class="field"><label for="p-dev">Developer</label><input id="p-dev" class="input" formControlName="developerName" /></div>
+              }
+              <div class="field"><label for="p-rera">RERA registration no.</label><input id="p-rera" class="input" formControlName="reraNumber" placeholder="PR/GJ/AHMEDABAD/…" /></div>
+            </div>
+          </section>
+
+          <!-- 2. Price & area -->
+          <section class="form-section" id="fs-price">
+            <div class="form-section__head"><span class="num">2</span><div><h3>Price & Area</h3><p>{{ priceLabel() }} in ₹ and areas in {{ unitLabel() }}.</p></div></div>
+            <div class="form-section__body form-grid form-grid--3">
+              <div class="field"><label class="required" for="p-price">{{ priceLabel() }}</label>
+                <div class="input-group"><span class="addon">₹</span><input id="p-price" class="input" type="number" inputmode="numeric" formControlName="price" min="1" />@if (isRent()) { <span class="addon">/ month</span> }</div>
+                @if (pricePreview()) { <span class="hint">{{ pricePreview() }}{{ pricePerSqft() ? ' · ₹ ' + pricePerSqft() + '/sq.ft' : '' }}</span> }
+                <app-field-error [control]="form.controls.price" [label]="priceLabel()" /></div>
+              <div class="field"><label for="p-maint">Maintenance / month</label>
+                <div class="input-group"><span class="addon">₹</span><input id="p-maint" class="input" type="number" inputmode="numeric" formControlName="maintenanceCharges" min="0" /></div>
+                <app-field-error [control]="form.controls.maintenanceCharges" label="Maintenance" /></div>
+              <label class="check" style="align-self:end;padding-bottom:10px"><input type="checkbox" formControlName="priceNegotiable" /> Price negotiable</label>
+              <div class="field"><label for="p-unit">Area unit</label>
+                <select id="p-unit" class="select" formControlName="areaUnit">@for (u of areaUnits; track u.id) { <option [ngValue]="u.id">{{ u.name }}</option> }</select>
+                <span class="hint">Default comes from Settings</span></div>
+              <div class="field"><label class="required" for="p-area">{{ isPlot() ? 'Plot area' : 'Built-up area' }}</label>
+                <div class="input-group"><input id="p-area" class="input" type="number" inputmode="decimal" step="any" formControlName="areaSqFt" /><span class="addon">{{ unitLabel() }}</span></div>
+                @if (unit() !== 'sqft' && areaInSqFt()) { <span class="hint">≈ {{ areaInSqFt()!.toLocaleString('en-IN') }} sq.ft</span> }
+                <app-field-error [control]="form.controls.areaSqFt" label="Area" /></div>
+              @if (!isPlot()) {
+                <div class="field"><label for="p-carpet">Carpet area</label>
+                  <div class="input-group"><input id="p-carpet" class="input" type="number" inputmode="decimal" step="any" formControlName="carpetAreaSqFt" /><span class="addon">{{ unitLabel() }}</span></div>
+                  <app-field-error [control]="form.controls.carpetAreaSqFt" label="Carpet area" /></div>
+              }
+            </div>
+          </section>
+
+          <!-- 3. Specifications -->
+          <section class="form-section" id="fs-details">
+            <div class="form-section__head"><span class="num">3</span><div><h3>Specifications</h3><p>Configuration, floor, furnishing and possession.</p></div></div>
+            <div class="form-section__body form-grid form-grid--3">
+              @if (isResidential()) {
+                <div class="field"><label for="p-bhk">Bedrooms (BHK)</label>
+                  <select id="p-bhk" class="select" formControlName="bhk"><option [ngValue]="null">—</option>@for (o of opts.bhk; track o.id) { <option [ngValue]="o.id">{{ o.name }}</option> }</select></div>
+                <div class="field"><label for="p-bal">Balconies</label><input id="p-bal" class="input" type="number" formControlName="balconies" min="0" />
+                  <app-field-error [control]="form.controls.balconies" label="Balconies" /></div>
+              }
+              @if (!isPlot()) {
+                <div class="field"><label for="p-bath">Bathrooms</label><input id="p-bath" class="input" type="number" formControlName="bathrooms" min="0" />
+                  <app-field-error [control]="form.controls.bathrooms" label="Bathrooms" /></div>
+                <div class="field"><label for="p-floor">Floor</label><input id="p-floor" class="input" type="number" formControlName="floor" min="0" />
+                  <app-field-error [control]="form.controls.floor" label="Floor" /></div>
+                <div class="field"><label for="p-tfloor">Total floors</label><input id="p-tfloor" class="input" type="number" formControlName="totalFloors" min="0" />
+                  <app-field-error [control]="form.controls.totalFloors" label="Total floors" /></div>
+                <div class="field"><label for="p-furn">Furnishing</label>
+                  <select id="p-furn" class="select" formControlName="furnishing"><option [ngValue]="null">—</option>@for (o of opts.furnishing; track o.id) { <option [ngValue]="o.id">{{ o.name }}</option> }</select></div>
+              }
+              <div class="field"><label for="p-park">Parking spots</label><input id="p-park" class="input" type="number" formControlName="parking" min="0" />
+                <app-field-error [control]="form.controls.parking" label="Parking" /></div>
+              <div class="field"><label for="p-face">Facing</label>
+                <select id="p-face" class="select" formControlName="facing"><option value="">—</option>@for (f of opts.facing; track f) { <option [value]="f">{{ f }}</option> }</select></div>
+              <div class="field"><label for="p-year">Year built</label><input id="p-year" class="input" type="number" formControlName="yearBuilt" placeholder="e.g. 2021" />
+                <app-field-error [control]="form.controls.yearBuilt" label="Year" /></div>
+              <div class="field"><label for="p-poss">Possession</label>
+                <select id="p-poss" class="select" formControlName="possession">@for (o of opts.possession; track o.id) { <option [ngValue]="o.id">{{ o.name }}</option> }</select></div>
+              @if (form.controls.possession.value === 'UnderConstruction') {
+                <div class="field"><label for="p-pdate">Expected possession</label><input id="p-pdate" class="input" type="date" formControlName="possessionDate" /></div>
+              }
+            </div>
+          </section>
+
+          <!-- 4. Location -->
+          <section class="form-section" id="fs-location">
+            <div class="form-section__head"><span class="num">4</span><div><h3>Location</h3><p>Locality, address and the exact spot on the map.</p></div></div>
+            <div class="form-section__body pf-loc">
+              <div class="form-grid" style="align-content:start">
+                <div class="field span-2"><label class="required" for="p-loc">Locality</label>
+                  <select id="p-loc" class="select" formControlName="localityId" (change)="useLocalityCentre()">
+                    <option [ngValue]="null" disabled>Select locality</option>
+                    @for (l of lookups()?.localities ?? []; track l.id) { <option [ngValue]="l.id">{{ l.name }}</option> }
+                  </select>
+                  <app-field-error [control]="form.controls.localityId" label="Locality" /></div>
+                <div class="field span-2"><label class="required" for="p-addr">Address / society</label>
+                  <input id="p-addr" class="input" formControlName="address" placeholder="Building, street" />
+                  <app-field-error [control]="form.controls.address" label="Address" /></div>
+                <div class="field"><label class="required" for="p-city">City</label><input id="p-city" class="input" formControlName="city" /></div>
+                <div class="field"><label for="p-pin">Pincode</label><input id="p-pin" class="input" formControlName="pincode" inputmode="numeric" maxlength="6" />
+                  <app-field-error [control]="form.controls.pincode" label="Pincode" /></div>
+                <div class="coords span-2"><app-icon name="map-pin" [size]="14" /> {{ form.controls.latitude.value.toFixed(5) }}, {{ form.controls.longitude.value.toFixed(5) }}</div>
+              </div>
+              <div class="pf-map">
+                <app-map-view [homeMarker]="point()" [zoom]="14" [fitToMarkers]="false" height="320px" (mapClick)="pick($event)" />
+                <span class="pf-map__hint"><app-icon name="target" [size]="13" /> Click the map to move the pin</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 5. Amenities -->
+          <section class="form-section" id="fs-amenities">
+            <div class="form-section__head"><span class="num">5</span><div><h3>Amenities</h3><p>{{ selectedAmenities().length }} selected</p></div></div>
+            <div class="form-section__body">
+              @for (g of amenityGroups(); track g.name) {
+                <div class="am-group"><h4>{{ g.name }}</h4>
+                  <div class="am-list">
+                    @for (a of g.items; track a.id) {
+                      <button type="button" class="am" [class.is-on]="hasAmenity(a.id)" [attr.aria-pressed]="hasAmenity(a.id)" (click)="toggleAmenity(a.id)">
+                        <app-icon [name]="hasAmenity(a.id) ? 'check' : a.icon" [size]="14" /> {{ a.name }}</button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+
+          <!-- 6. Media -->
+          <section class="form-section" id="fs-media">
+            <div class="form-section__head"><span class="num">6</span><div><h3>Photos & Floor Plans</h3><p>{{ images().length }}/12 photos · drag to reorder · the cover photo is shown on listing cards.</p></div></div>
+            <div class="form-section__body">
+              <label class="drop" for="p-files" [class.is-busy]="uploading()">
+                <app-icon name="upload" [size]="26" />
+                <strong>{{ uploading() ? 'Processing images…' : 'Click to choose photos' }}</strong>
+                <span>JPG, PNG or WebP · resized in your browser · uploaded to the server when you save</span>
+              </label>
+              <input id="p-files" type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" (change)="addFiles($event, 'Image')" />
+
+              @if (images().length) {
+                <ul class="thumbs">
+                  @for (m of images(); track m.id; let i = $index; let first = $first; let last = $last) {
+                    <li class="thumb" draggable="true" (dragstart)="onDragStart(i)" (dragover)="$event.preventDefault()" (drop)="onDrop(i)" [class.is-drag]="dragIndex() === i">
+                      <div class="thumb__img">
+                        <img [src]="img(m.url)" [alt]="m.caption ?? 'Property photo'" appImgFallback />
+                        @if (m.isCover) { <span class="badge badge--solid-blue thumb__cover">Cover</span> }
+                        <span class="thumb__n">{{ i + 1 }}</span>
+                      </div>
+                      <input class="input input--sm" [value]="m.caption ?? ''" (change)="caption(m, $any($event.target).value)" placeholder="Caption" [attr.aria-label]="'Caption for photo ' + (i + 1)" />
+                      <div class="thumb__actions">
+                        <button type="button" class="icon-btn icon-btn--sm" [disabled]="first" (click)="move(i, -1)" aria-label="Move left"><app-icon name="chevron-left" [size]="14" /></button>
+                        <button type="button" class="icon-btn icon-btn--sm" [disabled]="last" (click)="move(i, 1)" aria-label="Move right"><app-icon name="chevron-right" [size]="14" /></button>
+                        @if (!m.isCover) { <button type="button" class="btn btn--soft btn--sm" (click)="setCover(m)">Set cover</button> }
+                        <label class="icon-btn icon-btn--sm" [attr.title]="'Replace photo ' + (i + 1)"><app-icon name="refresh" [size]="14" /><span class="sr-only">Replace photo {{ i + 1 }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" (change)="replaceMedia(m, $event)" /></label>
+                        <button type="button" class="icon-btn icon-btn--sm thumb__del" (click)="removeMedia(m)" aria-label="Remove photo"><app-icon name="trash" [size]="14" /></button>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted text-sm mt-2">No photos yet. Listings with 5+ photos get noticeably more enquiries.</p>
+              }
+
+              <h4 class="sub-h">Floor plans</h4>
+              <div class="thumbs thumbs--plans">
+                @for (m of floorPlans(); track m.id) {
+                  <div class="thumb">
+                    <div class="thumb__img thumb__img--plan"><img [src]="img(m.url)" [alt]="m.caption ?? 'Floor plan'" appImgFallback /></div>
+                    <input class="input input--sm" [value]="m.caption ?? ''" (change)="caption(m, $any($event.target).value)" placeholder="Caption" aria-label="Floor plan caption" />
+                    <div class="thumb__actions">
+                      <label class="btn btn--soft btn--sm">Replace<input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" (change)="replaceMedia(m, $event)" /></label>
+                      <button type="button" class="icon-btn icon-btn--sm thumb__del" (click)="removeMedia(m)" aria-label="Remove floor plan"><app-icon name="trash" [size]="14" /></button></div>
+                  </div>
+                }
+                <label class="drop drop--sm" for="p-plans"><app-icon name="layers" [size]="20" /><strong>Add floor plan</strong></label>
+                <input id="p-plans" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" (change)="addFiles($event, 'FloorPlan')" />
+              </div>
+            </div>
+          </section>
+
+          <!-- 7. Description & SEO -->
+          <section class="form-section" id="fs-description">
+            <div class="form-section__head"><span class="num">7</span><div><h3>Description & SEO</h3><p>What buyers read, and how the page appears in search results.</p></div></div>
+            <div class="form-section__body">
+              <div class="field"><label class="required" for="p-desc">Description</label>
+                <textarea id="p-desc" class="textarea" rows="6" formControlName="description" maxlength="4000" placeholder="Highlight layout, views, society amenities and connectivity…"></textarea>
+                <span class="hint">{{ form.controls.description.value?.length ?? 0 }}/4000 · minimum 30 characters</span>
+                <app-field-error [control]="form.controls.description" label="Description" /></div>
+              <div class="field mt-2"><label for="p-video">Video tour URL</label>
+                <input id="p-video" class="input" formControlName="videoUrl" placeholder="https://www.youtube.com/watch?v=…" />
+                <app-field-error [control]="form.controls.videoUrl" label="Video URL (https://…)" /></div>
+              <div class="pf-seo mt-3">
+                <div class="form-grid" style="grid-template-columns:1fr">
+                  <div class="field"><label for="p-mt">Meta title</label><input id="p-mt" class="input" formControlName="metaTitle" maxlength="70" placeholder="Auto: title + locality" />
+                    <span class="hint">{{ form.controls.metaTitle.value?.length ?? 0 }}/70</span></div>
+                  <div class="field"><label for="p-md">Meta description</label><textarea id="p-md" class="textarea" rows="3" formControlName="metaDescription" maxlength="170" placeholder="Auto: first 160 characters of the description"></textarea>
+                    <span class="hint">{{ form.controls.metaDescription.value?.length ?? 0 }}/170</span></div>
+                </div>
+                <div class="serp" aria-label="Search result preview">
+                  <span class="muted text-xs">Search preview</span>
+                  <span class="serp__url">{{ seo().url }}</span>
+                  <span class="serp__title">{{ seo().title }}</span>
+                  <span class="serp__desc">{{ seo().desc }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 8. Publishing -->
+          <section class="form-section" id="fs-publish">
+            <div class="form-section__head"><span class="num">8</span><div><h3>Publishing</h3><p>Status, assigned agent and trust badges.</p></div></div>
+            <div class="form-section__body form-grid">
+              <div class="field"><label for="p-status">Status</label>
+                <select id="p-status" class="select" formControlName="status">@for (o of opts.propertyStatus; track o.id) { <option [ngValue]="o.id">{{ o.name }}</option> }</select>
+                <span class="hint">Available and Under Offer listings appear on the website; Sold / Rented stay viewable by direct link.</span></div>
+              @if (!auth.hasRole('Agent')) {
+                <div class="field"><label for="p-agent">Listing agent</label>
+                  <select id="p-agent" class="select" formControlName="agentId"><option [ngValue]="null">Unassigned</option>
+                    @for (a of lookups()?.agents ?? []; track a.id) { <option [ngValue]="a.id">{{ a.name }}</option> }</select></div>
+              }
+              @if (auth.can('properties.verify')) {
+                <label class="switch"><input type="checkbox" formControlName="isVerified" /><span class="track"></span> Verified listing (documents checked)</label>
+                <label class="switch"><input type="checkbox" formControlName="isFeatured" /><span class="track"></span> Feature on the home page</label>
+              }
+            </div>
+          </section>
+
+          <div class="sticky-actions">
+            <span class="pf-price">{{ pricePreview() }}</span>
+            <button type="button" class="btn btn--outline" (click)="cancel()">Cancel</button>
+            <button type="button" class="btn btn--soft" [disabled]="saving()" (click)="save(false)">Save as Draft</button>
+            <button type="submit" class="btn btn--primary" [disabled]="saving() || uploading()">
+              {{ saving() ? 'Saving…' : isPublic() ? (isEdit() ? 'Save & Keep Live' : 'Publish Property') : 'Save Property' }}
+            </button>
+          </div>
+        </div>
+      </form>
+    }
+  }
+</div>

@@ -1,0 +1,54 @@
+@use 'styles/fonts';
+@use 'styles/tokens';
+@use 'styles/base';
+@use 'styles/components';
+@use 'styles/forms';
+@use 'styles/overlays';
+@use 'styles/admin';
+
+// Leaflet map tweaks (price markers & popups)
+.pp-price-marker {
+  background: var(--pp-blue-600);
+  color: #fff;
+  font: 700 12px/1 var(--pp-font-body);
+  padding: 7px 10px;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(29, 108, 242, 0.35);
+  white-space: nowrap;
+  position: relative;
+  transform: translate(-50%, -100%);
+  display: inline-block;
+  border: 2px solid #fff;
+  cursor: pointer;
+  transition: transform 0.15s;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -7px;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top-color: var(--pp-blue-600);
+    border-bottom: 0;
+  }
+  &.is-rent { background: var(--pp-green-600); &::after { border-top-color: var(--pp-green-600); } }
+  &.is-commercial { background: var(--pp-purple-600); &::after { border-top-color: var(--pp-purple-600); } }
+  &.is-active { background: var(--pp-red-600); transform: translate(-50%, -100%) scale(1.12); z-index: 1000; &::after { border-top-color: var(--pp-red-600); } }
+}
+.pp-poi-marker {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2); font-size: 12px; font-weight: 700;
+  transform: translate(-50%, -50%);
+  &.School { background: #2563eb; } &.Hospital { background: #dc2626; } &.Metro { background: #16a34a; } &.Mall { background: #7c3aed; }
+}
+.pp-home-marker {
+  width: 38px; height: 38px; border-radius: 50% 50% 50% 0; background: var(--pp-red-600); transform: translate(-50%, -100%) rotate(-45deg);
+  border: 3px solid #fff; box-shadow: 0 6px 14px rgba(220, 47, 60, 0.4);
+}
+.leaflet-container { font-family: var(--pp-font-body); background: #e8eef6; }
+.leaflet-div-icon { background: none; border: 0; }
+
+@media print {
+  .no-print, .pp-header, .pp-footer { display: none !important; } // admin sidebar/top bar: admin-layout.component.scss
+  body { background: #fff; }
+}

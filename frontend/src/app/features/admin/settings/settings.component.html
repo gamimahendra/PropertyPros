@@ -1,0 +1,115 @@
+<div class="admin-page">
+  <app-page-header title="Settings" subtitle="Company details, display preferences and master data." />
+
+  <div class="st-grid">
+    <section class="panel span-all">
+      <div class="panel__head"><div><h3>Company</h3><div class="sub">Shown in the website header, footer, contact page and admin sidebar</div></div><span class="demo-tag">Saved in SQL Server</span></div>
+      <form class="panel__body" [formGroup]="companyForm" (ngSubmit)="saveCompany()" novalidate>
+        @if (!canEditCompany()) { <div class="form-alert form-alert--warning mb-2"><app-icon name="lock" [size]="15" /> Only an Admin can change company details.</div> }
+        <div class="form-grid">
+          <div class="field"><label class="required" for="st-name">Company name</label><input id="st-name" class="input" formControlName="name" /><app-field-error [control]="companyForm.controls.name" label="Company name" /></div>
+          <div class="field"><label for="st-legal">Legal name</label><input id="st-legal" class="input" formControlName="legalName" /><app-field-error [control]="companyForm.controls.legalName" label="Legal name" /></div>
+          <div class="field"><label class="required" for="st-phone">Phone</label><input id="st-phone" class="input" type="tel" formControlName="phone" /><app-field-error [control]="companyForm.controls.phone" label="Phone" /></div>
+          <div class="field"><label for="st-wa">WhatsApp</label><input id="st-wa" class="input" type="tel" formControlName="whatsapp" /><app-field-error [control]="companyForm.controls.whatsapp" label="WhatsApp" /></div>
+          <div class="field"><label class="required" for="st-email">Email</label><input id="st-email" class="input" type="email" formControlName="email" /><app-field-error [control]="companyForm.controls.email" label="Email" /></div>
+          <div class="field"><label for="st-rera">RERA number</label><input id="st-rera" class="input" formControlName="rera" /></div>
+          <div class="field span-2"><label class="required" for="st-addr">Office address</label><input id="st-addr" class="input" formControlName="address" /><app-field-error [control]="companyForm.controls.address" label="Address" /></div>
+          <div class="field"><label for="st-tag">Tagline</label><input id="st-tag" class="input" formControlName="tagline" /></div>
+          <div class="field"><label for="st-hours">Office hours</label><input id="st-hours" class="input" formControlName="hours" /></div>
+          <div class="field span-2"><span class="label">Logo</span>
+            <div class="logo-row">
+              <div class="logo-prev">@if (logo()) { <img [src]="logo()" alt="Logo preview" /> } @else { <img src="assets/img/logo-mark.svg" alt="Default logo" /> }</div>
+              @if (canEditCompany()) {
+                <label class="btn btn--outline btn--sm"><app-icon name="upload" [size]="14" /> Upload logo
+                  <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" (change)="pickLogo($any($event.target))" /></label>
+                @if (logo()) { <button type="button" class="btn btn--ghost btn--sm" (click)="logo.set(null); companyForm.markAsDirty()">Use default logo</button> }
+              }
+              <span class="hint">Square image works best. It is resized to 256 px and saved with the company settings.</span>
+            </div>
+            @if (logoError()) { <span class="error" role="alert">{{ logoError() }}</span> }
+          </div>
+        </div>
+        @if (canEditCompany()) {
+          <div class="row mt-2" style="gap:10px;flex-wrap:wrap">
+            <button type="submit" class="btn btn--primary btn--sm"><app-icon name="check" [size]="14" /> Save company details</button>
+            <button type="button" class="btn btn--ghost btn--sm" (click)="resetSettings()">Restore defaults</button>
+          </div>
+        }
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><div><h3>Display preferences</h3><div class="sub">Applies to prices and areas across the website and admin</div></div></div>
+      <form class="panel__body" [formGroup]="displayForm" (ngSubmit)="saveDisplay()" novalidate>
+        <div class="form-grid">
+          <div class="field"><label for="st-cur">Currency display (₹ INR)</label>
+            <select id="st-cur" class="select" formControlName="priceStyle"><option value="lakh">Short — Lakh / Crore</option><option value="full">Full amount — ₹ 52,00,000</option></select></div>
+          <div class="field"><label for="st-unit">Default area unit</label>
+            <select id="st-unit" class="select" formControlName="areaUnit">@for (u of areaUnits; track u.id) { <option [value]="u.id">{{ u.name }}</option> }</select></div>
+          <div class="field span-2"><div class="preview"><strong>Preview:</strong> {{ pricePreview() }} · 1,200 sq.ft = {{ areaPreview() }}</div>
+            <span class="hint">Areas are stored in sq.ft; the property form lets you enter them in any unit.</span></div>
+          <div class="field"><span class="label">Your profile</span>
+            <a routerLink="/admin/profile" class="btn btn--outline btn--sm" style="align-self:flex-start"><app-icon name="user" [size]="14" /> Edit name, phone & password</a></div>
+        </div>
+        <button type="submit" class="btn btn--primary btn--sm mt-2"><app-icon name="check" [size]="14" /> Save preferences</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><div><h3>Data &amp; server</h3><div class="sub">Where PropertyPro stores your records</div></div></div>
+      <div class="panel__body">
+        <p class="text-sm" style="margin-top:0">Properties, leads, customers, visits, follow-ups and settings are saved in the SQL Server database <strong>PropertyProDB</strong> through the PropertyPro API. Uploaded photos are stored on the API server.</p>
+        <div class="row" style="justify-content:space-between"><span class="muted text-sm">API</span><code class="text-sm">{{ apiUrl }}</code></div>
+        <div class="row mt-1" style="justify-content:space-between;align-items:center">
+          <span class="muted text-sm">Connection</span>
+          @switch (connection()) {
+            @case ('ok') { <span class="badge badge--green">Connected</span> }
+            @case ('down') { <span class="badge badge--red">Not reachable</span> }
+            @default { <span class="badge badge--gray">Checking…</span> }
+          }
+        </div>
+        <p class="muted text-xs">Back up the data with a SQL Server backup of PropertyProDB (SSMS → Tasks → Back Up…) and copy the API's uploads folder.</p>
+        <button type="button" class="btn btn--outline btn--sm" (click)="checkConnection()"><app-icon name="refresh" [size]="14" /> Check again</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><div><h3>Localities</h3><div class="sub">Used in search filters and the property form</div></div></div>
+      <div class="panel__body">
+        @if (canManage()) {
+          <form class="mini-form" [formGroup]="locForm" (ngSubmit)="addLocality()" novalidate>
+            <div class="field"><input class="input input--sm" formControlName="name" placeholder="Locality name" aria-label="Locality name" /><app-field-error [control]="locForm.controls.name" label="Name" /></div>
+            <select class="select select--sm" formControlName="city" aria-label="City"><option>Ahmedabad</option><option>Gandhinagar</option></select>
+            <button type="submit" class="btn btn--primary btn--sm"><app-icon name="plus" [size]="14" /> Add</button>
+          </form>
+        }
+        <ul class="loc-list">
+          @for (l of localities().data ?? []; track l.id) {
+            <li [class.off]="!l.isActive"><app-icon name="map-pin" [size]="15" /><span class="grow"><strong>{{ l.name }}</strong> <span class="muted">· {{ l.city }}</span></span>
+              <span class="muted text-xs">{{ l.propertyCount }} listings</span>
+              @if (canManage()) { <button type="button" class="btn btn--ghost btn--sm" (click)="toggleLocality(l)">{{ l.isActive ? 'Hide' : 'Show' }}</button> }</li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><div><h3>Amenities</h3><div class="sub">Shown on listings and in filters</div></div></div>
+      <div class="panel__body">
+        @if (canManage()) {
+          <form class="mini-form" [formGroup]="amForm" (ngSubmit)="addAmenity()" novalidate>
+            <div class="field"><input class="input input--sm" formControlName="name" placeholder="Amenity name" aria-label="Amenity name" /><app-field-error [control]="amForm.controls.name" label="Name" /></div>
+            <select class="select select--sm" formControlName="category" aria-label="Category">@for (c of categories; track c) { <option>{{ c }}</option> }</select>
+            <button type="submit" class="btn btn--primary btn--sm"><app-icon name="plus" [size]="14" /> Add</button>
+          </form>
+        }
+        <ul class="loc-list">
+          @for (a of amenities().data ?? []; track a.id) {
+            <li [class.off]="!a.isActive"><app-icon [name]="a.icon" [size]="15" /><span class="grow"><strong>{{ a.name }}</strong> <span class="muted">· {{ a.category }}</span></span>
+              @if (canManage()) { <button type="button" class="btn btn--ghost btn--sm" (click)="toggleAmenity(a)">{{ a.isActive ? 'Disable' : 'Enable' }}</button> }</li>
+          }
+        </ul>
+      </div>
+    </section>
+  </div>
+</div>

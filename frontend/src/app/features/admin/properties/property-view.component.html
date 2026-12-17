@@ -1,0 +1,111 @@
+<div class="admin-page">
+  @if (state().status === 'error' && !d()) {
+    <app-page-header title="Property" backLink="/admin/properties" backLabel="All properties" />
+    <div class="panel"><app-error-state title="Property not found" message="It may have been deleted, or it isn't assigned to you." /></div>
+  } @else if (!d()) {
+    <app-loading-state [height]="460" />
+  } @else {
+    @let p = d()!;
+    <app-page-header [title]="p.title" [subtitle]="p.propertyCode + ' · ' + p.address + ', ' + p.locality + ', ' + p.city" backLink="/admin/properties" backLabel="All properties">
+      @if (p.status === 'Available' || p.status === 'UnderOffer') { <a class="btn btn--outline" [routerLink]="['/properties', p.id]" target="_blank"><app-icon name="external" [size]="15" /> Website</a> }
+      @if (auth.can('properties.edit')) { <a class="btn btn--primary" [routerLink]="['/admin/properties', p.id, 'edit']"><app-icon name="edit" [size]="15" /> Edit</a> }
+    </app-page-header>
+
+    <div class="pv">
+      <div class="stack">
+        <section class="panel"><div class="panel__body">
+          <app-property-gallery [images]="images()" [title]="p.title" />
+        </div></section>
+
+        <section class="panel">
+          <div class="panel__head"><h3>Key facts</h3><span class="pv-price">{{ price() }}</span></div>
+          <div class="panel__body">
+            <div class="facts">@for (f of facts(); track f.k) { <div class="fact"><span>{{ f.k }}</span><strong>{{ f.v }}</strong></div> }</div>
+            <h4 style="margin:20px 0 8px">Description</h4>
+            <p class="desc">{{ p.description }}</p>
+            @if (p.amenities.length) {
+              <h4 style="margin:20px 0 8px">Amenities</h4>
+              <div class="chips">@for (a of p.amenities; track a.id) { <span class="chip chip--static"><app-icon [name]="a.icon" [size]="14" /> {{ a.name }}</span> }</div>
+            }
+            @if (plans().length) {
+              <h4 style="margin:20px 0 8px">Floor plans</h4>
+              <div class="chips">@for (m of plans(); track m.id) { <a class="chip" [href]="img(m.url)" target="_blank" rel="noopener"><app-icon name="layers" [size]="14" /> {{ m.caption ?? 'Floor plan' }}</a> }</div>
+            }
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head"><div><h3>Leads for this property</h3><div class="sub">{{ state().data?.leads?.totalCount ?? 0 }} enquiries</div></div>
+            <button type="button" class="btn btn--soft btn--sm" (click)="leadDialog.open(undefined, { propertyId: p.id })"><app-icon name="plus" [size]="14" /> Add lead</button></div>
+          <div class="panel__body">
+            @for (l of state().data?.leads?.items ?? []; track l.id) {
+              <a class="list-row" [routerLink]="['/admin/leads', l.id]" style="color:inherit">
+                <div class="meta"><div class="title">{{ l.customerName }} <span class="muted text-xs">· {{ l.leadCode }}</span></div><div class="sub">{{ l.source }} · {{ ago(l.createdDate) }}</div></div>
+                <app-status-badge kind="lead" [value]="l.status" />
+              </a>
+            } @empty { <p class="muted text-sm">No enquiries yet.</p> }
+          </div>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="panel"><div class="panel__body stack">
+          <div class="row" style="justify-content:space-between"><span class="muted text-sm">Status</span><app-status-badge kind="property" [value]="p.status" /></div>
+          <div class="stat-row">
+            <div><strong>{{ p.viewCount }}</strong><span>Views</span></div>
+            <div><strong>{{ p.enquiryCount }}</strong><span>Enquiries</span></div>
+            <div><strong>{{ state().data?.visits?.totalCount ?? 0 }}</strong><span>Visits</span></div>
+          </div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            @if (p.isVerified) { <span class="badge badge--green badge--pill"><app-icon name="verified" [size]="12" /> Verified</span> }
+            @if (p.isFeatured) { <span class="badge badge--orange badge--pill"><app-icon name="star-filled" [size]="12" /> Featured</span> }
+            @if (p.isProject) { <span class="badge badge--purple badge--pill">New project</span> }
+          </div>
+          <p class="muted text-xs" style="margin:0">Listed {{ p.createdDate | date: 'dd MMM yyyy' }}@if (p.modifiedDate) { · updated {{ ago(p.modifiedDate) }} }</p>
+        </div></section>
+
+        @if (auth.can('properties.edit')) {
+          <section class="panel">
+            <div class="panel__head"><h3>Quick actions</h3></div>
+            <div class="panel__body actions">
+              <label class="field"><span class="label">Change status</span>
+                <select class="select" (change)="setStatus($any($event.target).value)" aria-label="Status">
+                  @for (o of opts.propertyStatus; track o.id) { <option [value]="o.id" [selected]="o.id === p.status">{{ o.name }}</option> }
+                </select></label>
+              <button type="button" class="btn btn--outline btn--block" (click)="visitDialog.open(undefined, { propertyId: p.id })"><app-icon name="calendar" [size]="15" /> Schedule site visit</button>
+              @if (auth.can('properties.verify')) {
+                <button type="button" class="btn btn--outline btn--block" (click)="flag('isVerified')"><app-icon name="verified" [size]="15" /> {{ p.isVerified ? 'Remove verification' : 'Mark as verified' }}</button>
+                <button type="button" class="btn btn--outline btn--block" (click)="flag('isFeatured')"><app-icon name="star" [size]="15" /> {{ p.isFeatured ? 'Remove from featured' : 'Feature on home page' }}</button>
+              }
+              @if (auth.can('properties.delete')) { <button type="button" class="btn btn--danger btn--block" (click)="remove()"><app-icon name="trash" [size]="15" /> Delete property</button> }
+            </div>
+          </section>
+        }
+
+        <section class="panel">
+          <div class="panel__head"><h3>Agent</h3></div>
+          <div class="panel__body">
+            @if (p.agent; as a) {
+              <a [routerLink]="['/admin/agents', a.id]" class="list-row" style="color:inherit;padding:0"><div class="meta"><div class="title">{{ a.fullName }}</div><div class="sub">{{ a.designation }} · {{ a.phone }}</div></div><app-icon name="chevron-right" [size]="16" /></a>
+            } @else { <p class="muted text-sm" style="margin:0">No agent assigned.</p> }
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head"><h3>Site visits</h3><a routerLink="/admin/site-visits" class="link-btn">All</a></div>
+          <div class="panel__body">
+            @for (v of state().data?.visits?.items ?? []; track v.id) {
+              <div class="list-row">
+                <div class="date-tile"><div class="d">{{ v.visitDate | date: 'dd' }}</div><div class="m">{{ v.visitDate | date: 'MMM' }}</div></div>
+                <div class="meta"><div class="title">{{ v.customerName }}</div><div class="sub">{{ v.visitDate | date: 'h:mm a' }} · {{ v.agentName ?? 'Unassigned' }}</div></div>
+                <app-status-badge kind="visit" [value]="v.status" />
+              </div>
+            } @empty { <p class="muted text-sm" style="margin:0">No visits yet.</p> }
+          </div>
+        </section>
+      </aside>
+    </div>
+  }
+</div>
+<app-lead-form-dialog />
+<app-visit-form-dialog />

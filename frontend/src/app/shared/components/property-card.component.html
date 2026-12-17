@@ -1,0 +1,53 @@
+@let p = property();
+<article class="pc__inner" (mouseenter)="hovered.emit(p.id)" (mouseleave)="hovered.emit(null)">
+  <a class="pc__media" [routerLink]="detailLink()" [attr.aria-label]="p.title">
+    <img [src]="image()" [alt]="p.title + ' in ' + p.locality" loading="lazy" decoding="async" appImgFallback />
+    <span class="badge pc__badge" [class]="badge().cls">{{ badge().text }}</span>
+    @if (p.isVerified && variant() !== 'compact') {
+      <span class="pc__verified" title="Verified listing"><app-icon name="verified" [size]="14" /> Verified</span>
+    }
+    @if (p.imageCount > 1 && variant() !== 'compact') {
+      <span class="pc__count"><app-icon name="image" [size]="12" /> {{ p.imageCount }}</span>
+    }
+  </a>
+  <button type="button" class="icon-btn icon-btn--sm pc__fav" [class.is-active]="isFav()" (click)="toggleFavourite($event)"
+          [attr.aria-label]="isFav() ? 'Remove from favourites' : 'Save to favourites'" [attr.aria-pressed]="isFav()">
+    <app-icon [name]="isFav() ? 'heart-filled' : 'heart'" [size]="16" />
+  </button>
+
+  <div class="pc__body">
+    <div class="pc__top">
+      <a class="pc__title" [routerLink]="detailLink()">{{ p.title }}</a>
+    </div>
+    <div class="pc__loc"><app-icon name="map-pin" [size]="13" /> {{ p.locality }}, {{ p.city }}</div>
+    @if (variant() !== 'compact') {
+      <div class="pc__meta"><span>{{ typeLabel() }}</span><span class="pc__avail" [class]="'pc__avail pc__avail--' + availability().tone">{{ availability().text }}</span></div>
+    }
+    <div class="pc__price">{{ price() }}</div>
+
+    <ul class="pc__facts" aria-label="Key facts">
+      <li title="Area"><app-icon name="area" [size]="14" /> {{ area() }}</li>
+      @if (p.bhk) { <li title="Bedrooms"><app-icon name="bed" [size]="14" /> {{ p.bhk }}<span class="pc__unit"> BHK</span></li> }
+      @if (p.bathrooms) { <li title="Bathrooms"><app-icon name="bath" [size]="14" /> {{ p.bathrooms }}</li> }
+      @if (p.parking && variant() !== 'compact') { <li title="Parking"><app-icon name="car" [size]="14" /> {{ p.parking }}</li> }
+    </ul>
+
+    @if (showActions()) {
+      <div class="pc__actions">
+        <a class="btn btn--accent btn--sm" [routerLink]="detailLink()">View Details</a>
+        <a class="btn btn--whatsapp btn--sm" [href]="whatsapp()" target="_blank" rel="noopener" aria-label="Enquire on WhatsApp">
+          <app-icon name="whatsapp" [size]="14" /> <span class="pc__wa-text">WhatsApp</span>
+        </a>
+        @if (variant() === 'list') {
+          <a class="btn btn--outline btn--sm" [href]="tel()"><app-icon name="phone" [size]="14" /> Call</a>
+          <button type="button" class="btn btn--soft btn--sm" (click)="scheduleVisit($event)"><app-icon name="calendar" [size]="14" /> Visit</button>
+        }
+        <button type="button" class="icon-btn icon-btn--sm pc__cmp" [class.is-on]="inCompare()" (click)="toggleCompare($event)"
+                [attr.aria-pressed]="inCompare()" [attr.title]="inCompare() ? 'Remove from compare' : 'Add to compare'"
+                [attr.aria-label]="inCompare() ? 'Remove ' + p.title + ' from compare' : 'Add ' + p.title + ' to compare'">
+          <app-icon name="compare" [size]="15" />
+        </button>
+      </div>
+    }
+  </div>
+</article>

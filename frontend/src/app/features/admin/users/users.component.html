@@ -1,0 +1,66 @@
+<div class="admin-page">
+  <app-page-header title="Users & Roles" subtitle="Who can sign in and what they can access. Permissions are enforced by the API.">
+    <button type="button" class="btn btn--primary" (click)="open()"><app-icon name="user-plus" [size]="16" /> Add User</button>
+  </app-page-header>
+
+  <div class="roles">
+    @for (r of roles(); track r.id) {
+      <div class="panel role">
+        <h3><app-icon [name]="roleIcon(r.name)" [size]="18" /> {{ r.name }} <span class="badge badge--gray badge--pill">{{ r.userCount }} users</span></h3>
+        <p class="muted text-sm" style="margin:6px 0 0">{{ r.description }}</p>
+        <ul>@for (p of r.permissions; track p) { <li>{{ p }}</li> }</ul>
+      </div>
+    }
+  </div>
+
+  @switch (status()) {
+    @case ('loading') { <div class="panel"><div class="panel__body"><app-loading-state variant="rows" [count]="5" /></div></div> }
+    @case ('error') { <div class="panel"><app-error-state (retry)="load()" /></div> }
+    @default {
+      <div class="panel scroll-x">
+        <table class="table table--nowrap">
+          <thead><tr><th>User</th><th>Role</th><th>Linked agent</th><th>Phone</th><th>Last login</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            @for (u of users(); track u.id) {
+              <tr [class.inactive]="!u.isActive">
+                <td><div class="cell-flex"><app-avatar [name]="u.fullName" size="sm" /><div><div class="cell-main">{{ u.fullName }}@if (u.id === auth.user()?.id) { <span class="muted text-xs"> (you)</span> }</div><div class="cell-sub">{{ u.email }}</div></div></div></td>
+                <td><app-status-badge kind="role" [value]="u.role" /></td>
+                <td>{{ u.agentName ?? '—' }}</td>
+                <td>{{ u.phone ?? '—' }}</td>
+                <td>{{ u.lastLoginDate ? (u.lastLoginDate | date: 'dd MMM yyyy, hh:mm a') : 'Never' }}</td>
+                <td><span class="badge badge--pill" [class.badge--green]="u.isActive" [class.badge--gray]="!u.isActive">{{ u.isActive ? 'Active' : 'Inactive' }}</span></td>
+                <td><div class="row-actions">
+                  <button type="button" class="icon-btn icon-btn--sm" title="Edit" (click)="open(u)"><app-icon name="edit" [size]="14" /></button>
+                  @if (u.isActive && u.id !== auth.user()?.id) { <button type="button" class="icon-btn icon-btn--sm" title="Deactivate" (click)="deactivate(u)"><app-icon name="lock" [size]="14" /></button> }
+                </div></td>
+              </tr>
+            } @empty { <tr><td colspan="7"><app-empty-state [compact]="true" icon="users" title="No users" /></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>
+
+<dx-popup [visible]="visible()" (visibleChange)="visible.set($event)" [title]="editId() ? 'Edit User' : 'Add User'" [width]="560" [maxWidth]="'96vw'" [height]="'auto'" [showCloseButton]="true" [dragEnabled]="false">
+  <div *dxTemplate="let _ of 'content'">
+    <dx-form #form [formData]="model" [colCount]="2" labelLocation="top" [showColonAfterLabel]="false" [colCountByScreen]="{ xs: 1, sm: 2 }">
+      <dxi-item dataField="fullName" [colSpan]="2" [label]="{ text: 'Full name' }"><dxi-validation-rule type="required" /></dxi-item>
+      <dxi-item dataField="email" [label]="{ text: 'Email (login)' }" [editorOptions]="{ mode: 'email' }"><dxi-validation-rule type="required" /><dxi-validation-rule type="email" /></dxi-item>
+      <dxi-item dataField="phone" [label]="{ text: 'Phone' }"><dxi-validation-rule type="pattern" [pattern]="phoneRule" message="Enter a valid phone number" /></dxi-item>
+      <dxi-item dataField="roleId" editorType="dxSelectBox" [label]="{ text: 'Role' }" [editorOptions]="{ items: roles(), valueExpr: 'id', displayExpr: 'name', onValueChanged: onRole }"><dxi-validation-rule type="required" /></dxi-item>
+      @if (roleIdSig() === agentRoleId()) {
+        <dxi-item dataField="agentId" editorType="dxSelectBox" [label]="{ text: 'Agent profile' }" [editorOptions]="{ items: agents(), valueExpr: 'id', displayExpr: 'name' }"><dxi-validation-rule type="required" message="Link the agent profile" /></dxi-item>
+      }
+      <dxi-item dataField="password" [colSpan]="2" [label]="{ text: editId() ? 'New password (leave blank to keep)' : 'Password' }" [editorOptions]="{ mode: 'password' }">
+        @if (!editId()) { <dxi-validation-rule type="required" /> }
+        <dxi-validation-rule type="pattern" [pattern]="pwRule" message="At least 8 characters with upper-case, lower-case and a number" /></dxi-item>
+      <dxi-item dataField="isActive" editorType="dxCheckBox" [label]="{ text: 'Status' }" [editorOptions]="{ text: 'Can sign in' }" />
+    </dx-form>
+    @if (error()) { <div class="dlg-error" style="display:flex;gap:8px;color:var(--pp-red-600);background:var(--pp-red-50);padding:10px;border-radius:8px;margin-top:12px"><app-icon name="alert" [size]="15" /> {{ error() }}</div> }
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--pp-border)">
+      <button type="button" class="btn btn--outline" (click)="visible.set(false)">Cancel</button>
+      <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="save()">{{ busy() ? 'Saving…' : 'Save User' }}</button>
+    </div>
+  </div>
+</dx-popup>

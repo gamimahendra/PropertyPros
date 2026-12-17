@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" font-family="Inter,Segoe UI,Arial,sans-serif">
+<rect width="800" height="560" fill="#f8fafc"/>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#e2e8f0" stroke-width="0.6"/></pattern></defs>
+<rect width="800" height="560" fill="url(#g)"/>
+<rect x="40" y="40" width="330" height="260" fill="#eef4ff" stroke="#12285f" stroke-width="5"/>
+<text x="205.0" y="166.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Living / Dining</text>
+<text x="205.0" y="186.0" text-anchor="middle" font-size="12" fill="#64748b">14' x 18'</text>
+<rect x="370" y="40" width="220" height="170" fill="#fff7ed" stroke="#12285f" stroke-width="5"/>
+<text x="480.0" y="121.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Kitchen</text>
+<text x="480.0" y="141.0" text-anchor="middle" font-size="12" fill="#64748b">9' x 10'</text>
+<rect x="370" y="210" width="220" height="90" fill="#ecfdf5" stroke="#12285f" stroke-width="5"/>
+<text x="480.0" y="251.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bath</text>
+<text x="480.0" y="271.0" text-anchor="middle" font-size="12" fill="#64748b">5' x 8'</text>
+<rect x="40" y="300" width="330" height="200" fill="#ffffff" stroke="#12285f" stroke-width="5"/>
+<text x="205.0" y="396.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bedroom</text>
+<text x="205.0" y="416.0" text-anchor="middle" font-size="12" fill="#64748b">12' x 13'</text>
+<rect x="370" y="300" width="220" height="200" fill="#f1f5f9" stroke="#12285f" stroke-width="5"/>
+<text x="480.0" y="396.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Balcony</text>
+<text x="480.0" y="416.0" text-anchor="middle" font-size="12" fill="#64748b">6' x 12'</text>
+<rect x="590" y="40" width="170" height="460" fill="#f1f5f9" stroke="#12285f" stroke-width="5"/>
+<text x="675.0" y="266.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Utility / Wash</text>
+<text x="675.0" y="286.0" text-anchor="middle" font-size="12" fill="#64748b">5' x 9'</text>
+
+<text x="40" y="542" font-size="13" font-weight="700" fill="#1d6cf2">1 BHK · 650 sq.ft (typical)</text>
+<g transform="translate(730,500)"><circle r="18" fill="#fff" stroke="#cbd5e1"/><path d="M0-14 6 4 0 0-6 4Z" fill="#1d6cf2"/><text y="32" text-anchor="middle" font-size="11" fill="#64748b">N</text></g>
+</svg>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <!-- Production Content-Security-Policy. Scripts only from this site; the one hash allows the stylesheet loader the
+       Angular build inlines (onload="this.media='all'"). The API must be served from the same origin (/api).
+       Images may come from any https host (listing photos, map tiles); videos embed only from youtube-nocookie.com.
+       If you also serve a CSP header from the web server, keep the two in step. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>PropertyPro — Buy, Sell & Rent Verified Properties in Ahmedabad</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Find verified apartments, villas, plots and commercial spaces in Ahmedabad with trusted agents and end-to-end support.">
+  <meta name="theme-color" content="#12285f">
+  <meta property="og:site_name" content="PropertyPro">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="PropertyPro — Find Your Dream Property">
+  <meta property="og:description" content="Verified listings, trusted agents and complete support for buying, selling and renting property.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="assets/img/logo-mark.svg">
+</head>
+<body>
+  <app-root></app-root>
+  <noscript>PropertyPro requires JavaScript to run.</noscript>
+</body>
+</html>

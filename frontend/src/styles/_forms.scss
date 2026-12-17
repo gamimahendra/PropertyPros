@@ -1,0 +1,207 @@
+// ─────────────────────────────────────────────────────────────
+// Native form controls (no UI library): inputs, selects, textareas,
+// checkboxes, switches, input groups and validation states.
+// ─────────────────────────────────────────────────────────────
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--pp-border-strong);
+  border-radius: var(--pp-radius-sm);
+  background: var(--pp-white);
+  color: var(--pp-ink-900);
+  font: 400 var(--pp-text-base) / 1.4 var(--pp-font-body);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  appearance: none;
+
+  &::placeholder { color: var(--pp-ink-400); }
+  &:hover:not(:disabled) { border-color: var(--pp-ink-400); }
+  &:focus { outline: none; border-color: var(--pp-blue-600); box-shadow: var(--pp-ring); }
+  &:disabled { background: var(--pp-ink-50); color: var(--pp-ink-500); cursor: not-allowed; }
+
+  // Angular adds ng-invalid + ng-touched after the user leaves a field.
+  &.ng-invalid.ng-touched,
+  &.is-invalid { border-color: var(--pp-red-500); &:focus { box-shadow: 0 0 0 3px rgba(220, 47, 60, 0.18); } }
+
+  &--sm { height: 36px; font-size: var(--pp-text-sm); padding: 0 10px; }
+}
+
+.select {
+  padding-right: 34px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  text-overflow: ellipsis;
+}
+
+.textarea {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+input[type='date'].input,
+input[type='datetime-local'].input,
+input[type='time'].input { padding-right: 8px; }
+
+// Search input with a leading icon
+.input-icon {
+  position: relative;
+  min-width: 0;
+  > app-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--pp-ink-400); pointer-events: none; }
+  > .input { padding-left: 38px; }
+  > .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+}
+
+// ₹ prefix / unit suffix
+.input-group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  .addon {
+    display: inline-flex; align-items: center; padding: 0 12px; background: var(--pp-ink-50); color: var(--pp-ink-600);
+    border: 1px solid var(--pp-border-strong); font-size: var(--pp-text-sm); font-weight: 600; white-space: nowrap;
+  }
+  .addon:first-child { border-right: 0; border-radius: var(--pp-radius-sm) 0 0 var(--pp-radius-sm); }
+  .addon:last-child { border-left: 0; border-radius: 0 var(--pp-radius-sm) var(--pp-radius-sm) 0; }
+  .input { border-radius: 0; flex: 1; }
+  .input:first-child { border-radius: var(--pp-radius-sm) 0 0 var(--pp-radius-sm); }
+  .input:last-child { border-radius: 0 var(--pp-radius-sm) var(--pp-radius-sm) 0; }
+}
+
+// Field wrapper used by every form
+.field {
+  > label, > .label { font-size: var(--pp-text-xs); font-weight: 600; color: var(--pp-ink-600); }
+  .error { display: flex; align-items: center; gap: 4px; }
+}
+
+// Checkbox & radio
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: var(--pp-text-sm);
+  color: var(--pp-ink-700);
+  user-select: none;
+  input {
+    width: 18px; height: 18px; margin: 0; accent-color: var(--pp-blue-600); cursor: pointer; flex: none;
+  }
+}
+
+// Toggle switch (checkbox underneath — accessible by keyboard and screen readers)
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: var(--pp-text-sm);
+  color: var(--pp-ink-700);
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px; background: var(--pp-ink-300); position: relative; flex: none; transition: background 0.2s;
+    &::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); transition: transform 0.2s; }
+  }
+  input:checked + .track { background: var(--pp-blue-600); &::after { transform: translateX(18px); } }
+  input:focus-visible + .track { box-shadow: var(--pp-ring); }
+}
+
+// Toggle chips used as multi-select (amenities, BHK, furnishing)
+.choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--pp-border-strong);
+  border-radius: 999px;
+  background: var(--pp-white);
+  color: var(--pp-ink-700);
+  font-size: var(--pp-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  &:hover { border-color: var(--pp-blue-500); color: var(--pp-blue-700); }
+  &.is-on, &[aria-pressed='true'] { background: var(--pp-blue-50); border-color: var(--pp-blue-600); color: var(--pp-blue-700); font-weight: 600; }
+  &:focus-visible { outline: none; box-shadow: var(--pp-ring); }
+}
+
+// Error summary above a form
+.form-alert {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--pp-radius-sm);
+  font-size: var(--pp-text-sm);
+  line-height: 1.5;
+  background: var(--pp-red-50);
+  color: var(--pp-red-600);
+  border: 1px solid rgba(220, 47, 60, 0.2);
+  &--info { background: var(--pp-blue-50); color: var(--pp-navy-800); border-color: var(--pp-blue-100); }
+  &--success { background: var(--pp-green-50); color: var(--pp-green-700); border-color: rgba(22, 163, 74, 0.2); }
+  &--warning { background: var(--pp-orange-50); color: #9a4a06; border-color: rgba(234, 122, 12, 0.25); }
+}
+
+// "Frontend demo" label used next to features that would need a backend
+.demo-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pp-orange-50);
+  color: #9a4a06;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+// Sortable table headers
+.th-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  &:hover, &.is-active { color: var(--pp-navy-800); }
+}
+
+// Native range slider with filled track (set --pct inline for the fill)
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--pp-blue-600) 0 var(--pct, 50%), var(--pp-ink-200) var(--pct, 50%) 100%);
+  outline: none;
+  cursor: pointer;
+  margin: 8px 0;
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--pp-blue-600);
+    box-shadow: 0 2px 6px rgba(29, 108, 242, 0.3); cursor: pointer;
+  }
+  &::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--pp-blue-600); cursor: pointer; }
+  &:focus-visible::-webkit-slider-thumb { box-shadow: var(--pp-ring); }
+}
+.select--sm { height: 36px; font-size: var(--pp-text-sm); padding-left: 10px; }

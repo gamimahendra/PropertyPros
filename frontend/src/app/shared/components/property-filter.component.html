@@ -1,0 +1,117 @@
+@let q = query();
+<div class="pf">
+  <div class="pf__head">
+    <h3>Filters @if (activeCount()) { <span class="pf__count">{{ activeCount() }}</span> }</h3>
+    <button type="button" class="link-btn" (click)="cleared.emit()" [disabled]="!activeCount()">Clear All</button>
+  </div>
+
+  <section class="pf__sec">
+    <h4 id="pf-purpose">Looking to</h4>
+    <div class="segmented pf__purpose" role="radiogroup" aria-labelledby="pf-purpose">
+      <button type="button" role="radio" [attr.aria-checked]="!q.purpose && !q.category" [class.is-active]="!q.purpose && !q.category" (click)="setPurpose(null)">All</button>
+      <button type="button" role="radio" [attr.aria-checked]="q.purpose === 'Sale' && !q.category" [class.is-active]="q.purpose === 'Sale' && !q.category" (click)="setPurpose('Sale')">Buy</button>
+      <button type="button" role="radio" [attr.aria-checked]="q.purpose === 'Rent' && !q.category" [class.is-active]="q.purpose === 'Rent' && !q.category" (click)="setPurpose('Rent')">Rent</button>
+      <button type="button" role="radio" [attr.aria-checked]="q.category === 'commercial'" [class.is-active]="q.category === 'commercial'" (click)="setCommercial()">Commercial</button>
+    </div>
+  </section>
+
+  <section class="pf__sec">
+    <h4>Property Type</h4>
+    @for (t of typeList(); track t.id) {
+      <label class="pf__check">
+        <input type="checkbox" [checked]="has(q.types, t.id)" (change)="toggle('types', t.id)" />
+        <span class="pf__box"><app-icon name="check" [size]="12" [stroke]="3" /></span>
+        <span class="pf__label">{{ t.name }}</span><span class="pf__n">({{ t.count }})</span>
+      </label>
+    }
+  </section>
+
+  <section class="pf__sec">
+    <h4>Location</h4>
+    @for (l of localityList(); track l.id) {
+      <label class="pf__check">
+        <input type="checkbox" [checked]="has(q.localityIds, l.id)" (change)="toggle('localityIds', l.id)" />
+        <span class="pf__box"><app-icon name="check" [size]="12" [stroke]="3" /></span>
+        <span class="pf__label">{{ l.name }}</span><span class="pf__n">({{ l.count }})</span>
+      </label>
+    }
+    @if ((lookups()?.localities?.length ?? 0) > 6) {
+      <button type="button" class="link-btn pf__more" (click)="showAllLocations.set(!showAllLocations())">
+        <app-icon [name]="showAllLocations() ? 'minus' : 'plus'" [size]="14" /> {{ showAllLocations() ? 'Show Less' : 'Show More' }}
+      </button>
+    }
+  </section>
+
+  <section class="pf__sec">
+    <h4 class="pf__row">Budget <span class="pf__value">{{ budgetLabel() }}</span></h4>
+    <div class="pf__budget">
+      <select class="select select--sm" aria-label="Minimum budget" (change)="setBudget('min', $any($event.target).value)">
+        <option value="" [selected]="!q.minPrice">Min</option>
+        @for (b of budgetSteps(); track b) { <option [value]="b" [selected]="q.minPrice === b">{{ fmtBudget(b) }}</option> }
+      </select>
+      <span class="muted">to</span>
+      <select class="select select--sm" aria-label="Maximum budget" (change)="setBudget('max', $any($event.target).value)">
+        <option value="" [selected]="!q.maxPrice">Max</option>
+        @for (b of budgetSteps(); track b) { <option [value]="b" [selected]="q.maxPrice === b">{{ fmtBudget(b) }}</option> }
+      </select>
+    </div>
+  </section>
+
+  <section class="pf__sec">
+    <h4>BHK</h4>
+    <div class="pf__bhk">
+      @for (b of bhkOptions; track b) {
+        <button type="button" class="pf__bhk-btn" [class.is-active]="has(q.bhk, b)" (click)="toggle('bhk', b)">{{ b === 4 ? '4+' : b }}</button>
+      }
+    </div>
+  </section>
+
+  <section class="pf__sec">
+    <h4>Minimum area</h4>
+    <select class="select select--sm" aria-label="Minimum area" (change)="setArea($any($event.target).value)">
+      @for (o of areaOptions; track o.id) { <option [value]="o.id" [selected]="areaValue() === o.id">{{ o.name }}</option> }
+    </select>
+  </section>
+
+  <section class="pf__sec">
+    <h4>Furnishing</h4>
+    <div class="pf__chips">
+      @for (f of furnishingOptions; track f[0]) {
+        <button type="button" class="chip" [class.is-active]="has(q.furnishing, f[0])" (click)="toggle('furnishing', f[0])">{{ f[1] }}</button>
+      }
+    </div>
+  </section>
+
+  <section class="pf__sec">
+    <h4>Availability</h4>
+    <div class="pf__chips">
+      @for (p of possessionOptions; track p[0]) {
+        <button type="button" class="chip" [class.is-active]="q.possession === p[0]" (click)="setPossession(p[0])">{{ p[1] }}</button>
+      }
+    </div>
+  </section>
+
+  <section class="pf__sec">
+    <h4>Amenities</h4>
+    @for (a of amenityList(); track a.id) {
+      <label class="pf__check">
+        <input type="checkbox" [checked]="has(q.amenityIds, a.id)" (change)="toggle('amenityIds', a.id)" />
+        <span class="pf__box"><app-icon name="check" [size]="12" [stroke]="3" /></span>
+        <span class="pf__label">{{ a.name }}</span>
+      </label>
+    }
+    @if ((lookups()?.amenities?.length ?? 0) > 6) {
+      <button type="button" class="link-btn pf__more" (click)="showAllAmenities.set(!showAllAmenities())">
+        <app-icon [name]="showAllAmenities() ? 'minus' : 'plus'" [size]="14" /> {{ showAllAmenities() ? 'Show Less' : 'Show More' }}
+      </button>
+    }
+  </section>
+
+  <section class="pf__sec pf__sec--last">
+    <label class="pf__switch">
+      <input type="checkbox" [checked]="!!q.verified" (change)="toggleVerified()" />
+      <span class="pf__track"></span>
+      <span><app-icon name="verified" [size]="14" class="pf__verified" /> Verified listings only</span>
+    </label>
+  </section>
+</div>

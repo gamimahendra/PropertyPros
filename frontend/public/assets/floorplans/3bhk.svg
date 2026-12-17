@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" font-family="Inter,Segoe UI,Arial,sans-serif">
+<rect width="800" height="560" fill="#f8fafc"/>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#e2e8f0" stroke-width="0.6"/></pattern></defs>
+<rect width="800" height="560" fill="url(#g)"/>
+<rect x="40" y="40" width="360" height="240" fill="#eef4ff" stroke="#12285f" stroke-width="5"/>
+<text x="220.0" y="156.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Living / Dining</text>
+<text x="220.0" y="176.0" text-anchor="middle" font-size="12" fill="#64748b">16' x 22'</text>
+<rect x="400" y="40" width="200" height="150" fill="#fff7ed" stroke="#12285f" stroke-width="5"/>
+<text x="500.0" y="111.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Kitchen</text>
+<text x="500.0" y="131.0" text-anchor="middle" font-size="12" fill="#64748b">10' x 10'</text>
+<rect x="600" y="40" width="160" height="150" fill="#ffffff" stroke="#12285f" stroke-width="5"/>
+<text x="680.0" y="111.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bedroom 3</text>
+<text x="680.0" y="131.0" text-anchor="middle" font-size="12" fill="#64748b">10' x 11'</text>
+<rect x="40" y="280" width="240" height="220" fill="#ffffff" stroke="#12285f" stroke-width="5"/>
+<text x="160.0" y="386.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Master Bedroom</text>
+<text x="160.0" y="406.0" text-anchor="middle" font-size="12" fill="#64748b">13' x 15'</text>
+<rect x="280" y="280" width="120" height="110" fill="#ecfdf5" stroke="#12285f" stroke-width="5"/>
+<text x="340.0" y="331.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bath 1</text>
+<text x="340.0" y="351.0" text-anchor="middle" font-size="12" fill="#64748b">5' x 8'</text>
+<rect x="280" y="390" width="120" height="110" fill="#ecfdf5" stroke="#12285f" stroke-width="5"/>
+<text x="340.0" y="441.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bath 2</text>
+<text x="340.0" y="461.0" text-anchor="middle" font-size="12" fill="#64748b">5' x 7'</text>
+<rect x="400" y="190" width="220" height="190" fill="#ffffff" stroke="#12285f" stroke-width="5"/>
+<text x="510.0" y="281.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bedroom 2</text>
+<text x="510.0" y="301.0" text-anchor="middle" font-size="12" fill="#64748b">11' x 12'</text>
+<rect x="620" y="190" width="140" height="190" fill="#ecfdf5" stroke="#12285f" stroke-width="5"/>
+<text x="690.0" y="281.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bath 3</text>
+<text x="690.0" y="301.0" text-anchor="middle" font-size="12" fill="#64748b">5' x 8'</text>
+<rect x="400" y="380" width="360" height="120" fill="#f1f5f9" stroke="#12285f" stroke-width="5"/>
+<text x="580.0" y="436.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Balcony / Deck</text>
+<text x="580.0" y="456.0" text-anchor="middle" font-size="12" fill="#64748b">6' x 22'</text>
+
+<text x="40" y="542" font-size="13" font-weight="700" fill="#1d6cf2">3 BHK · 1,500–1,850 sq.ft (typical)</text>
+<g transform="translate(730,500)"><circle r="18" fill="#fff" stroke="#cbd5e1"/><path d="M0-14 6 4 0 0-6 4Z" fill="#1d6cf2"/><text y="32" text-anchor="middle" font-size="11" fill="#64748b">N</text></g>
+</svg>

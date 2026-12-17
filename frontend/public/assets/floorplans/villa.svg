@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" font-family="Inter,Segoe UI,Arial,sans-serif">
+<rect width="800" height="560" fill="#f8fafc"/>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#e2e8f0" stroke-width="0.6"/></pattern></defs>
+<rect width="800" height="560" fill="url(#g)"/>
+<rect x="40" y="40" width="420" height="250" fill="#eef4ff" stroke="#12285f" stroke-width="5"/>
+<text x="250.0" y="161.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Double-height Living</text>
+<text x="250.0" y="181.0" text-anchor="middle" font-size="12" fill="#64748b">18' x 24'</text>
+<rect x="460" y="40" width="300" height="150" fill="#fff7ed" stroke="#12285f" stroke-width="5"/>
+<text x="610.0" y="111.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Kitchen + Pantry</text>
+<text x="610.0" y="131.0" text-anchor="middle" font-size="12" fill="#64748b">12' x 14'</text>
+<rect x="460" y="190" width="300" height="100" fill="#eef4ff" stroke="#12285f" stroke-width="5"/>
+<text x="610.0" y="236.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Dining</text>
+<text x="610.0" y="256.0" text-anchor="middle" font-size="12" fill="#64748b">10' x 14'</text>
+<rect x="40" y="290" width="260" height="210" fill="#ffffff" stroke="#12285f" stroke-width="5"/>
+<text x="170.0" y="391.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Guest Bedroom</text>
+<text x="170.0" y="411.0" text-anchor="middle" font-size="12" fill="#64748b">12' x 14'</text>
+<rect x="300" y="290" width="160" height="210" fill="#ecfdf5" stroke="#12285f" stroke-width="5"/>
+<text x="380.0" y="391.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Bath + Powder</text>
+<text x="380.0" y="411.0" text-anchor="middle" font-size="12" fill="#64748b">6' x 10'</text>
+<rect x="460" y="290" width="300" height="210" fill="#f0fdf4" stroke="#12285f" stroke-width="5"/>
+<text x="610.0" y="391.0" text-anchor="middle" font-size="15" font-weight="700" fill="#12285f">Private Garden / Deck</text>
+<text x="610.0" y="411.0" text-anchor="middle" font-size="12" fill="#64748b">14' x 20'</text>
+
+<text x="40" y="542" font-size="13" font-weight="700" fill="#1d6cf2">Villa · Ground floor (typical)</text>
+<g transform="translate(730,500)"><circle r="18" fill="#fff" stroke="#cbd5e1"/><path d="M0-14 6 4 0 0-6 4Z" fill="#1d6cf2"/><text y="32" text-anchor="middle" font-size="11" fill="#64748b">N</text></g>
+</svg>

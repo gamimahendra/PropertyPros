@@ -1,0 +1,24 @@
+.sum { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.sum__card {
+  display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: var(--pp-radius-lg); border: 1px solid var(--pp-border); background: #fff; text-align: left; cursor: pointer;
+  span { font-size: var(--pp-text-sm); color: var(--pp-ink-500); font-weight: 600; } strong { font: 800 1.6rem/1 var(--pp-font-heading); color: var(--pp-ink-900); }
+  &.is-active { border-color: var(--pp-blue-600); box-shadow: 0 0 0 2px var(--pp-blue-100); }
+  &--overdue strong { color: var(--pp-red-600); } &--today strong { color: var(--pp-orange-600); } &--completed strong { color: var(--pp-green-600); }
+  &--warn { cursor: default; background: var(--pp-orange-50); border-color: #fde3bd; strong { color: var(--pp-orange-600); } }
+}
+@media (max-width: 1100px) { .sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.fu { display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; border-bottom: 1px solid var(--pp-ink-100); flex-wrap: wrap; &:last-child { border-bottom: 0; }
+  &--overdue { background: linear-gradient(90deg, var(--pp-red-50), transparent 40%); } }
+.fu__ic { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: none;
+  &--Call { background: var(--pp-blue-50); color: var(--pp-blue-600); } &--WhatsApp { background: var(--pp-green-50); color: var(--pp-green-600); }
+  &--Email { background: var(--pp-purple-50); color: var(--pp-purple-600); } &--Meeting { background: var(--pp-orange-50); color: var(--pp-orange-600); } }
+.fu__main { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 3px; a { color: var(--pp-ink-900); } }
+.fu__note { font-size: var(--pp-text-sm); color: var(--pp-ink-700); }
+.fu__actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.overdue { color: var(--pp-red-600); font-weight: 600; }
+.is-disabled { opacity: 0.4; pointer-events: none; }
+.list-row .title { color: var(--pp-ink-900); }
+
+.fu__title { font-size: var(--pp-text-md, 15px); color: var(--pp-ink-900); }

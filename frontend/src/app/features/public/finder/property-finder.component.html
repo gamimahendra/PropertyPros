@@ -1,0 +1,114 @@
+<section class="page-hero">
+  <div class="container">
+    <nav class="crumbs"><a routerLink="/">Home</a><app-icon name="chevron-right" [size]="12" /><span>Smart Property Finder</span></nav>
+    <h1>Smart Property Finder</h1>
+    <p>Six quick questions. A shortlist of verified properties that actually fit.</p>
+  </div>
+</section>
+
+<div class="container sec">
+  <div class="pf-wiz card">
+    <div class="pf-wiz__progress"><span [style.width.%]="progress()"></span></div>
+    <ol class="pf-wiz__steps">
+      @for (s of steps; track s; let i = $index) {
+        <li [class.is-done]="i < step() || results().status !== 'idle'" [class.is-current]="i === step() && results().status === 'idle'">
+          <span>@if (i < step() || results().status !== 'idle') { <app-icon name="check" [size]="12" [stroke]="3" /> } @else { {{ i + 1 }} }</span>
+          <em>{{ s }}</em>
+        </li>
+      }
+    </ol>
+
+    @if (results().status === 'idle') {
+      <div class="pf-wiz__body">
+        @switch (step()) {
+          @case (0) {
+            <h2>Are you looking to buy or rent?</h2>
+            <div class="opt-grid opt-grid--2">
+              <button type="button" class="opt" [class.is-active]="purpose() === 'Sale'" (click)="choosePurpose('Sale')"><app-icon name="home" [size]="26" /><strong>Buy</strong><span>Own a home, plot or office</span></button>
+              <button type="button" class="opt" [class.is-active]="purpose() === 'Rent'" (click)="choosePurpose('Rent')"><app-icon name="key" [size]="26" /><strong>Rent</strong><span>Lease a home or workspace</span></button>
+            </div>
+          }
+          @case (1) {
+            <h2>Which areas do you prefer?</h2>
+            <p class="muted">Pick one or more — or skip to search all of Ahmedabad.</p>
+            <div class="chip-wrap">
+              @for (l of lookups()?.localities ?? []; track l.id) {
+                <button type="button" class="chip" [class.is-active]="localityIds().includes(l.id)" (click)="toggleLocality(l.id)">{{ l.name }} <span class="muted">· {{ l.count }}</span></button>
+              }
+            </div>
+          }
+          @case (2) {
+            <h2>What's your budget{{ purpose() === 'Rent' ? ' per month' : '' }}?</h2>
+            <div class="opt-grid">
+              @for (b of budgets(); track b.id) {
+                <button type="button" class="opt opt--sm" [class.is-active]="budgetId() === b.id" (click)="budgetId.set(b.id)"><strong>{{ b.name }}</strong></button>
+              }
+            </div>
+          }
+          @case (3) {
+            <h2>What type of property?</h2>
+            <p class="muted">Select all that apply.</p>
+            <div class="opt-grid">
+              @for (t of typeOptions; track t.id) {
+                <button type="button" class="opt opt--sm" [class.is-active]="types().includes(t.id)" (click)="toggleType(t.id)"><app-icon [name]="t.icon" [size]="20" /><strong>{{ t.label }}</strong></button>
+              }
+            </div>
+          }
+          @case (4) {
+            <h2>How many bedrooms?</h2>
+            <p class="muted">Skip for plots and commercial spaces.</p>
+            <div class="opt-grid opt-grid--4">
+              @for (b of [1, 2, 3, 4]; track b) {
+                <button type="button" class="opt opt--sm" [class.is-active]="bhk().includes(b)" (click)="toggleBhk(b)"><app-icon name="bed" [size]="20" /><strong>{{ b === 4 ? '4+' : b }} BHK</strong></button>
+              }
+            </div>
+          }
+          @case (5) {
+            <h2>What's the purpose?</h2>
+            <div class="opt-grid opt-grid--3">
+              @for (g of goals; track g.id) {
+                <button type="button" class="opt" [class.is-active]="goal() === g.id" (click)="goal.set(g.id)"><app-icon [name]="g.icon" [size]="24" /><strong>{{ g.label }}</strong><span>{{ g.text }}</span></button>
+              }
+            </div>
+          }
+        }
+      </div>
+      <div class="pf-wiz__foot">
+        <button type="button" class="btn btn--ghost" (click)="back()" [disabled]="step() === 0"><app-icon name="arrow-left" [size]="16" /> Back</button>
+        <span class="muted text-sm">Step {{ step() + 1 }} of {{ steps.length }}</span>
+        <button type="button" class="btn btn--accent" (click)="next()" [disabled]="!canNext()">
+          {{ step() === steps.length - 1 ? 'Show Matches' : 'Next' }} <app-icon name="arrow-right" [size]="16" />
+        </button>
+      </div>
+    } @else {
+      <div class="pf-wiz__body">
+        @switch (results().status) {
+          @case ('loading') { <app-loading-state variant="cards" [count]="3" /> }
+          @case ('error') {
+            <app-empty-state icon="alert" title="Could not search right now" message="Please try again in a moment."><button type="button" class="btn btn--primary btn--sm" (click)="find()">Retry</button></app-empty-state>
+          }
+          @default {
+            <div class="pf-result-head">
+              <div>
+                <h2><span class="pf-count">{{ results().total }}</span> {{ results().total === 1 ? 'property matches' : 'properties match' }} your requirement.</h2>
+                <p class="muted">Showing the best {{ results().items.length }}. Refine anytime on the full search page.</p>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn--ghost btn--sm" (click)="restart()"><app-icon name="refresh" [size]="14" /> Start over</button>
+                <a class="btn btn--outline btn--sm" routerLink="/properties" [queryParams]="queryParams()">Open in Search</a>
+              </div>
+            </div>
+            @if (results().items.length) {
+              <div class="pf-list">@for (p of results().items; track p.id) { <app-property-card [property]="p" variant="list" /> }</div>
+            } @else {
+              <app-empty-state icon="search" title="No exact matches yet" message="Our agents often have off-market options. Request a call and we'll share them.">
+                <button type="button" class="btn btn--accent btn--sm" (click)="requestHelp()">Get Expert Help</button>
+                <button type="button" class="btn btn--outline btn--sm" (click)="back()">Adjust answers</button>
+              </app-empty-state>
+            }
+          }
+        }
+      </div>
+    }
+  </div>
+</div>

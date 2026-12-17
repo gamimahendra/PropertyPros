@@ -1,0 +1,182 @@
+<div class="admin-page">
+  @switch (status()) {
+    @case ('loading') { <app-loading-state [height]="400" /> }
+    @case ('error') { <div class="panel"><app-error-state title="Could not load this lead" (retry)="load()" /></div> }
+    @default {
+      @if (d(); as d) {
+        @let l = d.lead;
+        <a routerLink="/admin/leads" class="back"><app-icon name="arrow-left" [size]="15" /> Leads</a>
+        <div class="ld-head panel">
+          <div class="ld-who">
+            <app-avatar [name]="l.customerName" size="lg" />
+            <div>
+              <div class="row"><h1>{{ l.customerName }}</h1><app-status-badge kind="lead" [value]="l.status" /><app-status-badge kind="priority" [value]="l.priority" /></div>
+              <div class="muted text-sm">{{ l.leadCode }} · {{ l.customerPhone }}@if (l.customerEmail) { · {{ l.customerEmail }} } · created {{ ago(l.createdDate) }} · last contact {{ l.lastContactDate ? ago(l.lastContactDate) : 'not yet' }}</div>
+            </div>
+          </div>
+          <div class="ld-contact">
+            <a class="btn btn--accent btn--sm" [href]="tel()" (click)="logContact('Call')"><app-icon name="phone" [size]="14" /> Call</a>
+            <a class="btn btn--whatsapp btn--sm" [href]="wa()" target="_blank" rel="noopener" (click)="logContact('WhatsApp')"><app-icon name="whatsapp" [size]="14" /> WhatsApp</a>
+            @if (l.customerEmail) { <button type="button" class="btn btn--outline btn--sm" (click)="openEmail()"><app-icon name="mail" [size]="14" /> Email</button> }
+          </div>
+        </div>
+
+        <!-- Stage stepper -->
+        <div class="stepper panel">
+          @for (s of stages; track s; let i = $index) {
+            <button type="button" class="step" [class.is-done]="l.status !== 'Lost' && i < stageIndex()" [class.is-current]="s === l.status" [disabled]="!isOpen()" (click)="moveTo(s)">
+              <span class="step__dot">@if (l.status !== 'Lost' && i < stageIndex()) { <app-icon name="check" [size]="12" [stroke]="3" /> } @else { {{ i + 1 }} }</span>
+              <span class="step__label">{{ labels[s] }}</span>
+            </button>
+          }
+          @if (l.status === 'Lost') { <span class="badge badge--red badge--lg lost-flag"><app-icon name="x-circle" [size]="13" /> Lost: {{ d.lostReason }}</span> }
+        </div>
+
+        <div class="ld-actions">
+          <button type="button" class="btn btn--outline btn--sm" (click)="leadDialog.open(l)"><app-icon name="edit" [size]="14" /> Edit</button>
+          @if (isOpen()) {
+            <button type="button" class="btn btn--outline btn--sm" (click)="visitDialog.open(undefined, { customerId: l.customerId, propertyId: l.propertyId, leadId: l.id })"><app-icon name="calendar" [size]="14" /> Schedule Visit</button>
+            <button type="button" class="btn btn--outline btn--sm" (click)="followDialog.openCreate(l)"><app-icon name="clock" [size]="14" /> Add Follow-up</button>
+            <button type="button" class="btn btn--success btn--sm" (click)="actionDialog.open('convert', l)"><app-icon name="award" [size]="14" /> Convert</button>
+            <button type="button" class="btn btn--ghost btn--sm" (click)="actionDialog.open('lost', l)"><app-icon name="x-circle" [size]="14" /> Mark Lost</button>
+          }
+          <label class="ld-prio"><span>Priority</span>
+            <select class="select select--sm" (change)="setPriority($any($event.target).value)" aria-label="Lead priority">
+              @for (o of priorities; track o.id) { <option [value]="o.id" [selected]="o.id === l.priority">{{ o.name }}</option> }
+            </select></label>
+          @if (auth.can('leads.delete')) { <button type="button" class="btn btn--ghost btn--sm danger-text" (click)="remove()"><app-icon name="trash" [size]="14" /> Delete</button> }
+        </div>
+
+        <div class="grid-main-side">
+          <div class="stack" style="gap:20px">
+            @if (d.deal; as deal) {
+              <div class="panel deal">
+                <div class="panel__body row-between">
+                  <div class="row"><span class="deal__ic"><app-icon name="award" [size]="22" /></span>
+                    <div><strong>Deal closed · {{ price(deal.dealValue) }}</strong><div class="muted text-sm">{{ deal.propertyTitle }} · {{ deal.closedDate | date: 'dd MMM yyyy' }} · {{ deal.agentName ?? '—' }}</div></div></div>
+                  @if (deal.commission) { <span class="badge badge--green badge--lg">Commission {{ price(deal.commission) }}</span> }
+                </div>
+              </div>
+            }
+
+            <!-- Activity -->
+            <section class="panel" id="ld-note">
+              <div class="panel__head"><h3>Activity</h3><span class="muted text-xs">{{ d.activities.length }} entries</span></div>
+              <div class="panel__body">
+                <div class="composer">
+                  <select class="select select--sm" style="width:140px" aria-label="Activity type" (change)="noteType.set($any($event.target).value)">
+                    @for (t of noteTypes; track t.id) { <option [value]="t.id" [selected]="t.id === noteType()">{{ t.name }}</option> }
+                  </select>
+                  <textarea class="textarea" rows="2" aria-label="Note" [value]="note()" (input)="note.set($any($event.target).value)" placeholder="Log a call outcome, note or customer feedback…" maxlength="2000"></textarea>
+                  <button type="button" class="btn btn--primary btn--sm" [disabled]="busy()" (click)="addNote()">Add</button>
+                </div>
+                <div class="timeline mt-2">
+                  @for (a of d.activities; track a.id) {
+                    <div class="tl-item">
+                      <div class="tl-title"><app-icon [name]="icon(a.activityType)" [size]="14" /> {{ a.activityType === 'StatusChanged' ? 'Status changed' : a.activityType }}</div>
+                      <div class="tl-desc">{{ a.description }}</div>
+                      <div class="tl-meta">{{ a.createdDate | date: 'dd MMM yyyy, hh:mm a' }} · {{ a.createdBy ?? 'System' }}</div>
+                    </div>
+                  } @empty { <app-empty-state [compact]="true" icon="history" title="No activity yet" /> }
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="stack" style="gap:20px">
+            <section class="panel" id="ld-assign">
+              <div class="panel__head"><h3>Assignment</h3></div>
+              <div class="panel__body">
+                @if (auth.can('leads.assign')) {
+                  <select class="select select--sm" aria-label="Assigned agent" [disabled]="!isOpen()" (change)="assign($any($event.target).value ? +$any($event.target).value : null)">
+                    @for (a of agents(); track a.id) { <option [value]="a.id ?? ''" [selected]="a.id === l.assignedAgentId">{{ a.name }}</option> }
+                  </select>
+                } @else { <strong>{{ l.assignedAgentName ?? 'Unassigned' }}</strong> }
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__head"><h3>Next actions</h3><button type="button" class="link-btn" (click)="followDialog.openCreate(l)" [disabled]="!isOpen()"><app-icon name="plus" [size]="13" /> Add</button></div>
+              <div class="panel__body">
+                @for (f of pendingFollowUps(); track f.id) {
+                  <div class="fu" [class.fu--overdue]="overdue(f)">
+                    <div class="fu__top"><app-status-badge kind="followupType" [value]="f.followUpType" /><span [class.overdue]="overdue(f)">{{ f.dueDate | date: 'dd MMM, hh:mm a' }}</span></div>
+                    @if (f.notes) { <div class="fu__notes">{{ f.notes }}</div> }
+                    <div class="row mt-1">
+                      <button type="button" class="btn btn--soft-green btn--sm" (click)="followDialog.openComplete(f)"><app-icon name="check" [size]="13" /> Complete</button>
+                      <button type="button" class="btn btn--ghost btn--sm" (click)="followDialog.openReschedule(f)">Reschedule</button>
+                    </div>
+                  </div>
+                } @empty {
+                  @if (isOpen()) {
+                    <div class="warn"><app-icon name="alert" [size]="16" /> No next action scheduled. <button type="button" class="link-btn" (click)="followDialog.openCreate(l)">Add one</button></div>
+                  } @else { <p class="muted text-sm">Lead is closed.</p> }
+                }
+                @if (pastFollowUps().length) {
+                  <details class="past"><summary>{{ pastFollowUps().length }} completed / cancelled</summary>
+                    @for (f of pastFollowUps(); track f.id) { <div class="past__row"><strong>{{ f.followUpType }}</strong> · {{ (f.completedDate ?? f.dueDate) | date: 'dd MMM' }} — {{ f.outcome ?? f.status }}</div> }
+                  </details>
+                }
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__head"><h3>Requirement</h3></div>
+              <div class="panel__body"><dl class="kv">@for (r of reqRows(); track r.k) { <dt>{{ r.k }}</dt><dd>{{ r.v }}</dd> }</dl>
+                @if (l.notes) { <p class="notes">{{ l.notes }}</p> }</div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__head"><h3>Customer & Property</h3></div>
+              <div class="panel__body stack">
+                <a class="link-card" [routerLink]="['/admin/customers', l.customerId]"><app-icon name="user" [size]="18" /><div><strong>{{ l.customerName }}</strong><span>View customer profile</span></div><app-icon name="chevron-right" [size]="16" /></a>
+                @if (l.propertyId) {
+                  <a class="link-card" [routerLink]="['/admin/properties', l.propertyId]"><app-icon name="building" [size]="18" /><div><strong>{{ l.propertyTitle }}</strong><span>View property</span></div><app-icon name="chevron-right" [size]="16" /></a>
+                }
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__head"><h3>Site visits</h3><button type="button" class="link-btn" [disabled]="!isOpen()" (click)="visitDialog.open(undefined, { customerId: l.customerId, propertyId: l.propertyId, leadId: l.id })"><app-icon name="plus" [size]="13" /> Schedule</button></div>
+              <div class="panel__body">
+                @for (v of d.siteVisits; track v.id) {
+                  <div class="list-row">
+                    <div class="date-tile"><div class="d">{{ v.visitDate | date: 'dd' }}</div><div class="m">{{ v.visitDate | date: 'MMM' }}</div></div>
+                    <div class="meta"><div class="title truncate">{{ v.propertyTitle }}</div><div class="sub">{{ v.visitDate | date: 'hh:mm a' }} · {{ v.agentName ?? '—' }}</div></div>
+                    <app-status-badge kind="visit" [value]="v.status" />
+                  </div>
+                } @empty { <p class="muted text-sm">No visits yet.</p> }
+              </div>
+            </section>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>
+<app-lead-form-dialog />
+<app-lead-action-dialog  />
+<app-visit-form-dialog />
+<app-follow-up-dialog />
+
+<app-modal [open]="emailOpen()" title="Email customer" width="540px" (closed)="!sendingEmail() && emailOpen.set(false)">
+  <div class="email-dlg">
+  <p class="email-dlg__to">To {{ lead()?.customerEmail }} · A separate copy goes to the configured admin.</p>
+  <div class="field">
+    <label for="lead-email-body">Message</label>
+    <textarea id="lead-email-body" class="textarea" rows="7" maxlength="4000" [disabled]="sendingEmail() || queued()"
+      [value]="emailBody()" (input)="emailBody.set($any($event.target).value)"></textarea>
+  </div>
+  @if (emailError()) { <p class="form-alert" role="alert">{{ emailError() }}</p> }
+  <h4 class="email-dlg__head">Recent deliveries <button type="button" class="link-btn" (click)="refreshEmails()">Refresh</button></h4>
+  @for (row of deliveries(); track row.id) {
+    <p class="email-dlg__row">{{ row.audience }} · {{ row.status === 'Sent' ? 'Accepted by SMTP' : row.status }} · Attempts: {{ row.attempts }} {{ row.error }}</p>
+  }
+  </div>
+  <div modal-footer>
+    <button type="button" class="btn btn--outline" [disabled]="sendingEmail()" (click)="emailOpen.set(false)">Close</button>
+    <button type="button" class="btn btn--primary" [disabled]="sendingEmail() || queued() || !emailBody().trim()" (click)="sendEmail()">
+      {{ queued() ? 'Queued' : sendingEmail() ? 'Queueing…' : 'Send email' }}
+    </button>
+  </div>
+</app-modal>
