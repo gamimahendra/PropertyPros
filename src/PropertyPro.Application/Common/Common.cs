@@ -22,7 +22,8 @@ public abstract class PagedQuery
     private int _pageSize = 12;
 
     public int Page { get => _page; set => _page = value < 1 ? 1 : value; }
-    public int PageSize { get => _pageSize; set => _pageSize = value is < 1 or > 200 ? 12 : value; }
+    /// <summary>Rows per page: 1–200. Values below 1 fall back to 12; values above 200 are capped at 200.</summary>
+    public int PageSize { get => _pageSize; set => _pageSize = value < 1 ? 12 : Math.Min(value, 200); }
     public string? Q { get; set; }
     public string? Sort { get; set; }
     public int Skip => (Page - 1) * PageSize;

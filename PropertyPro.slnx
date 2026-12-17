@@ -5,4 +5,7 @@
     <Project Path="src/PropertyPro.Domain/PropertyPro.Domain.csproj" />
     <Project Path="src/PropertyPro.Infrastructure/PropertyPro.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PropertyPro.Tests/PropertyPro.Tests.csproj" />
+  </Folder>
 </Solution>

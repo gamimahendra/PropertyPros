@@ -81,3 +81,12 @@ public interface ISessionGuard
     /// <summary>Re-reads the user on their next request (after a role, agent link or active-flag change).</summary>
     void Forget(int userId);
 }
+
+/// <summary>
+/// Runs work while holding a database-wide exclusive lock on a named resource, inside one transaction, so a
+/// "check then write" rule (no double booking, no double sale) holds even when requests arrive at the same moment.
+/// </summary>
+public interface IExclusiveLock
+{
+    Task<T> RunAsync<T>(string resource, Func<Task<T>> work, CancellationToken ct = default);
+}

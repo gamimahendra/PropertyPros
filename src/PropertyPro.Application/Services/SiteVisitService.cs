@@ -7,7 +7,7 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Application.Services;
 
-public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit)
+public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IExclusiveLock exclusive)
 {
     private IQueryable<SiteVisit> Scoped()
     {
@@ -55,7 +55,19 @@ public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAudit
         await Scoped().AsNoTracking().Where(v => v.Id == id).Select(Projections.SiteVisit).FirstOrDefaultAsync(ct)
         ?? throw new NotFoundException("Site visit", id);
 
-    public async Task<SiteVisitDto> CreateAsync(SiteVisitUpsertDto dto, CancellationToken ct)
+    /// <summary>All scheduling changes are serialised so the agent-clash check and the save cannot interleave.</summary>
+    private const string ScheduleLock = "site-visit-schedule";
+
+    public Task<SiteVisitDto> CreateAsync(SiteVisitUpsertDto dto, CancellationToken ct) =>
+        exclusive.RunAsync(ScheduleLock, () => CreateCoreAsync(dto, ct), ct);
+
+    public Task<SiteVisitDto> UpdateAsync(int id, SiteVisitUpsertDto dto, CancellationToken ct) =>
+        exclusive.RunAsync(ScheduleLock, () => UpdateCoreAsync(id, dto, ct), ct);
+
+    public Task<SiteVisitDto> RescheduleAsync(int id, RescheduleDto dto, CancellationToken ct) =>
+        exclusive.RunAsync(ScheduleLock, () => RescheduleCoreAsync(id, dto, ct), ct);
+
+    private async Task<SiteVisitDto> CreateCoreAsync(SiteVisitUpsertDto dto, CancellationToken ct)
     {
         var (lead, agentId) = await ValidateAsync(dto, null, ct);
         var visit = new SiteVisit();
@@ -81,7 +93,7 @@ public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAudit
         return await GetAsync(visit.Id, ct);
     }
 
-    public async Task<SiteVisitDto> UpdateAsync(int id, SiteVisitUpsertDto dto, CancellationToken ct)
+    private async Task<SiteVisitDto> UpdateCoreAsync(int id, SiteVisitUpsertDto dto, CancellationToken ct)
     {
         var visit = await Scoped().FirstOrDefaultAsync(v => v.Id == id, ct) ?? throw new NotFoundException("Site visit", id);
         var (_, agentId) = await ValidateAsync(dto, id, ct);
@@ -119,7 +131,7 @@ public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAudit
         return await GetAsync(id, ct);
     }
 
-    public async Task<SiteVisitDto> RescheduleAsync(int id, RescheduleDto dto, CancellationToken ct)
+    private async Task<SiteVisitDto> RescheduleCoreAsync(int id, RescheduleDto dto, CancellationToken ct)
     {
         var visit = await Scoped().FirstOrDefaultAsync(v => v.Id == id, ct) ?? throw new NotFoundException("Site visit", id);
         Guard.Against(dto.NewDate < DateTime.UtcNow.AddMinutes(-5), "newDate", "The new date must be in the future.");

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +24,11 @@ public static class DependencyInjection
                 sql.EnableRetryOnFailure(3);
                 sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 sql.CommandTimeout(30);
-            }));
+            })
+            // Children of a soft-deleted parent (media, documents, amenities, favourites of a deleted property; activities
+            // of a deleted lead; deals of a deleted customer) are meant to disappear with it. EF warns about exactly that
+            // interaction for required navigations, so the warning is acknowledged here instead of on every startup.
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.Section));
@@ -35,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddMemoryCache();
         services.AddScoped<ISessionGuard, SessionGuard>();
+        services.AddScoped<IExclusiveLock, SqlExclusiveLock>();
         services.AddScoped<DbSeeder>();
 
         // Application services

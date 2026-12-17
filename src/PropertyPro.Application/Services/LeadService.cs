@@ -7,7 +7,7 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Application.Services;
 
-public class LeadService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit)
+public class LeadService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IExclusiveLock exclusive)
 {
     /// <summary>Allowed forward moves in the pipeline. Converted/Lost are terminal (re-open goes back to Contacted).</summary>
     private static readonly LeadStatus[] Pipeline =
@@ -195,7 +195,14 @@ public class LeadService(IAppDbContext db, ICurrentUser currentUser, IAuditServi
         return new LeadActivityDto(a.Id, a.ActivityType, a.Description, currentUser.UserName, a.CreatedDate);
     }
 
-    public async Task<DealDto> ConvertAsync(int id, LeadConvertDto dto, CancellationToken ct)
+    /// <summary>
+    /// Converts a lead into a deal. Serialised per property so two leads cannot sell the same property at the same
+    /// moment (the "already sold" check and the save happen under one lock).
+    /// </summary>
+    public Task<DealDto> ConvertAsync(int id, LeadConvertDto dto, CancellationToken ct) =>
+        exclusive.RunAsync($"property-sale:{dto.PropertyId}", () => ConvertCoreAsync(id, dto, ct), ct);
+
+    private async Task<DealDto> ConvertCoreAsync(int id, LeadConvertDto dto, CancellationToken ct)
     {
         var lead = await Scoped().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Lead", id);
         Guard.Against(lead.Status == LeadStatus.Converted, "status", "This lead is already converted.");

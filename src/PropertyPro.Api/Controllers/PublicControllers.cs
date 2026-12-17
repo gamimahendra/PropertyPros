@@ -98,7 +98,7 @@ public class FilesController(PropertyService properties, AgentService agents) : 
         if(blocked){
             var claim=User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value??User.FindFirst("sub")?.Value;
             if(!User.IsInRole("Admin")||!int.TryParse(claim,out var id)||!await db.Users.AnyAsync(u=>u.Id==id&&u.IsActive&&u.Role!.Name=="Admin"&&db.Set<LegacyMediaReviewer>().Any(g=>g.UserId==u.Id),ct))return NotFound();
-        }else if(!await db.Set<LegacyListingApproval>().AnyAsync(l=>db.PropertyMedia.Any(m=>m.PropertyId==l.PropertyId&&m.StoredFileName==storedFileName),ct))Response.Headers.CacheControl="public,max-age=86400";
+        }else if(!await db.Set<LegacyListingApproval>().AnyAsync(l=>db.PropertyMedia.Any(m=>m.PropertyId==l.PropertyId&&m.StoredFileName==storedFileName),ct))Response.Headers.CacheControl="private,max-age=3600"; // browser-only cache: the server does not keep a copy, so a removed photo stops being served at once
         var file = await properties.OpenMediaFileAsync(storedFileName, ct);
         return File(file.Content, file.ContentType, enableRangeProcessing: true);
     }

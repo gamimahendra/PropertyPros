@@ -7,6 +7,7 @@ using PropertyPro.Application.Common;
 using PropertyPro.Application.Interfaces;
 using PropertyPro.Application.Services;
 using PropertyPro.Domain.Entities;
+using ValidationException = PropertyPro.Application.Common.ValidationException;
 
 namespace PropertyPro.Api.Controllers;
 
