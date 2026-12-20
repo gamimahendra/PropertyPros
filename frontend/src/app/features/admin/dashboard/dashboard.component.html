@@ -1,0 +1,208 @@
+<div class="admin-page">
+  <div class="dash-head">
+    <div>
+      <h1>Dashboard</h1>
+      <p>{{ greeting }}, {{ auth.user()?.fullName?.split(' ')?.[0] }}. Here's what's happening {{ auth.hasRole('Agent') ? 'with your listings and leads' : 'across PropertyPro' }}.</p>
+    </div>
+    <div class="dash-head__actions">
+      <select class="select period" aria-label="Period" (change)="setPeriod($event)">
+        @for (p of periods; track p.id) { <option [value]="p.id" [selected]="p.id === period()">{{ p.name }}</option> }
+      </select>
+      @if (auth.can('properties.edit')) { <a routerLink="/admin/properties/new" class="btn btn--outline"><app-icon name="plus" [size]="16" /> Add Property</a> }
+      <button type="button" class="btn btn--outline" (click)="leadDialog.open()"><app-icon name="user-plus" [size]="16" /> Add Lead</button>
+      <button type="button" class="btn btn--primary" (click)="visitDialog.open()"><app-icon name="calendar" [size]="16" /> Schedule Visit</button>
+    </div>
+  </div>
+
+  @if (state().status === 'error' && !data()) {
+    <div class="panel"><app-error-state title="Could not load the dashboard" message="The PropertyPro server could not be reached. Check that the API is running and try again." /></div>
+  } @else if (!data()) {
+    <div class="kpis">@for (i of [1,2,3,4,5,6,7,8]; track i) { <div class="kpi skeleton" style="height:112px"></div> }</div>
+    <app-loading-state [height]="320" />
+  } @else {
+    @let d = data()!;
+    <div class="kpis" [class.is-loading]="state().status === 'loading'">
+      @for (k of d.kpis; track k.key) {
+        <a class="kpi" [routerLink]="k.link" [queryParams]="k.query ?? {}">
+          <span class="kpi__icon" [class]="'kpi__icon kpi__icon--' + k.tone"><app-icon [name]="k.icon" [size]="20" /></span>
+          <div class="kpi__body">
+            <span class="kpi__label">{{ k.label }}</span>
+            <strong class="kpi__value">{{ kpiValue(k) }}</strong>
+            @if (k.changePercent !== null) {
+              <span class="kpi__delta" [class.is-down]="k.changePercent < 0" [class.is-flat]="k.changePercent === 0">
+                <app-icon [name]="k.changePercent < 0 ? 'trending-down' : 'trending-up'" [size]="13" />
+                {{ k.changePercent > 0 ? '+' : '' }}{{ k.changePercent }}% <em>vs previous {{ d.periodLabel }}</em>
+              </span>
+            } @else { <span class="kpi__note">All time</span> }
+          </div>
+        </a>
+      }
+    </div>
+
+    <div class="charts">
+      <section class="panel">
+        <div class="panel__head panel__head--plain"><div><h3>Monthly Enquiries</h3><div class="sub">New vs converted leads · last 6 months</div></div></div>
+        <div class="panel__body">
+          <app-column-chart [labels]="trendLabels()" [series]="trendSeries()" [height]="250" caption="New and converted leads per month" />
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel__head panel__head--plain"><div><h3>Property Status</h3><div class="sub">All listings by status</div></div></div>
+        <div class="panel__body"><app-donut-chart [data]="d.propertyStatus" caption="Properties by status" centerLabel="Listings" /></div>
+      </section>
+      <section class="panel">
+        <div class="panel__head panel__head--plain"><div><h3>Lead Sources</h3><div class="sub">Where enquiries come from · {{ d.periodLabel }}</div></div></div>
+        <div class="panel__body">
+          @if (d.leadSources.length) { <app-bar-list [data]="d.leadSources" caption="Leads by source" /> }
+          @else { <p class="empty-line">No leads in this period.</p> }
+        </div>
+      </section>
+    </div>
+
+    <section class="panel quick" aria-label="Quick actions">
+      <div class="quick__row">
+        @if (auth.can('properties.edit')) { <a routerLink="/admin/properties/new" class="quick__btn"><span class="quick__ic quick__ic--blue"><app-icon name="building" [size]="18" /></span>Add Property</a> }
+        <button type="button" class="quick__btn" (click)="leadDialog.open()"><span class="quick__ic quick__ic--orange"><app-icon name="user-plus" [size]="18" /></span>Add Lead</button>
+        <button type="button" class="quick__btn" (click)="customerDialog.open()"><span class="quick__ic quick__ic--teal"><app-icon name="users" [size]="18" /></span>Add Customer</button>
+        <button type="button" class="quick__btn" (click)="visitDialog.open()"><span class="quick__ic quick__ic--purple"><app-icon name="calendar-check" [size]="18" /></span>Schedule Visit</button>
+        <button type="button" class="quick__btn" (click)="followDialog.openCreate()"><span class="quick__ic quick__ic--green"><app-icon name="clock" [size]="18" /></span>Add Follow-up</button>
+        @if (auth.can('reports')) { <a routerLink="/admin/reports" class="quick__btn"><span class="quick__ic quick__ic--navy"><app-icon name="chart" [size]="18" /></span>View Reports</a> }
+      </div>
+    </section>
+
+    <section class="panel pipeline">
+      <div class="panel__head panel__head--plain">
+        <div><h3>Lead Pipeline</h3><div class="sub">Open leads by stage · click a stage to open it</div></div>
+        <a routerLink="/admin/leads" [queryParams]="{ view: 'board' }" class="link-btn">Open board <app-icon name="arrow-right" [size]="14" /></a>
+      </div>
+      <div class="pipeline__row">
+        @for (s of openPipeline(); track s.status) {
+          <a class="stage" routerLink="/admin/leads" [queryParams]="{ status: s.status }">
+            <div class="stage__top"><span>{{ labels[s.status] }}</span><strong>{{ s.count }}</strong></div>
+            <div class="stage__bar"><span class="stage__fill" [class]="'stage__fill stage__fill--' + s.status" [style.width.%]="(s.count / pipelineMax()) * 100"></span></div>
+          </a>
+        }
+      </div>
+    </section>
+
+    <div class="queues queues--3">
+      <section class="panel">
+        <div class="panel__head"><div><h3>Latest Enquiries</h3><div class="sub">Newest leads</div></div><a routerLink="/admin/leads" class="link-btn">All leads</a></div>
+        <div class="panel__body">
+          @for (l of d.recentLeads; track l.id) {
+            <a class="list-row" [routerLink]="['/admin/leads', l.id]" style="color:inherit">
+              <app-avatar [name]="l.customerName" size="sm" />
+              <div class="meta"><div class="title">{{ l.customerName }} <span class="muted text-xs">· {{ l.leadCode }}</span></div>
+                <div class="sub">{{ l.propertyTitle ?? l.requirement ?? 'General enquiry' }} · {{ ago(l.createdDate) }}</div></div>
+              <app-status-badge kind="lead" [value]="l.status" />
+            </a>
+          } @empty { <p class="empty-line">No leads yet.</p> }
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><div><h3>Upcoming Site Visits</h3></div><a routerLink="/admin/site-visits" class="link-btn">Calendar</a></div>
+        <div class="panel__body">
+          @for (v of d.upcomingVisits; track v.id) {
+            <div class="list-row">
+              <div class="date-tile"><div class="d">{{ v.visitDate | date: 'dd' }}</div><div class="m">{{ v.visitDate | date: 'MMM' }}</div></div>
+              <div class="meta"><div class="title">{{ v.customerName }}</div><div class="sub">{{ v.visitDate | date: 'EEE, h:mm a' }} · {{ v.propertyTitle }}</div></div>
+              <app-status-badge kind="visit" [value]="v.status" />
+            </div>
+          } @empty { <p class="empty-line">No upcoming visits.</p> }
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><div><h3>Recently Added Properties</h3></div><a routerLink="/admin/properties" class="link-btn">All</a></div>
+        <div class="panel__body">
+          @for (p of d.recentProperties; track p.id) {
+            <a class="prop-row" [routerLink]="['/admin/properties', p.id]">
+              <img [src]="img(p.coverImageUrl)" alt="" appImgFallback loading="lazy" />
+              <div class="meta" style="flex:1;min-width:0"><div class="title cell-main" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.title }}</div>
+                <div class="cell-sub">{{ p.locality }} · {{ price(p) }}</div></div>
+              <app-status-badge kind="property" [value]="p.status" />
+            </a>
+          } @empty { <p class="empty-line">No properties yet.</p> }
+        </div>
+      </section>
+    </div>
+
+    <div class="queues--2">
+      <section class="panel">
+        <div class="panel__head"><div><h3>Today's Follow-ups</h3><div class="sub">{{ d.todaysFollowUps.length }} due today</div></div><a routerLink="/admin/follow-ups" class="link-btn">All follow-ups</a></div>
+        <div class="panel__body">
+          @for (f of d.todaysFollowUps; track f.id) {
+            <div class="list-row">
+              <span class="fu-type" [class]="'fu-type fu-type--' + f.followUpType"><app-icon [name]="typeIcon(f.followUpType)" [size]="16" /></span>
+              <div class="meta"><div class="title">{{ f.customerName }} <span class="muted text-xs">· {{ f.dueDate | date: 'h:mm a' }}</span></div><div class="sub">{{ f.title }}</div></div>
+              <div class="row-actions">
+                <a class="icon-btn icon-btn--sm" [href]="tel(f.customerPhone)" aria-label="Call"><app-icon name="phone" [size]="14" /></a>
+                <a class="icon-btn icon-btn--sm" [href]="wa(f)" target="_blank" rel="noopener" aria-label="WhatsApp"><app-icon name="whatsapp" [size]="14" /></a>
+                <button type="button" class="icon-btn icon-btn--sm" (click)="followDialog.openComplete(f)" aria-label="Mark complete"><app-icon name="check" [size]="14" /></button>
+              </div>
+            </div>
+          } @empty { <p class="empty-line">Nothing due today.</p> }
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel__head"><div><h3>Overdue Follow-ups</h3><div class="sub">Oldest first</div></div><a routerLink="/admin/follow-ups" [queryParams]="{ bucket: 'overdue' }" class="link-btn">View all</a></div>
+        <div class="panel__body">
+          @for (f of d.overdueFollowUps; track f.id) {
+            <div class="list-row">
+              <div class="date-tile date-tile--red"><div class="d">{{ f.dueDate | date: 'dd' }}</div><div class="m">{{ f.dueDate | date: 'MMM' }}</div></div>
+              <div class="meta"><div class="title">{{ f.customerName }}</div><div class="sub">{{ f.followUpType }} · {{ f.title }}</div></div>
+              <button type="button" class="btn btn--soft btn--sm" (click)="followDialog.openReschedule(f)">Reschedule</button>
+            </div>
+          } @empty { <p class="empty-line">No overdue follow-ups.</p> }
+        </div>
+      </section>
+    </div>
+
+    <div class="queues--2">
+      <section class="panel">
+        <div class="panel__head"><div><h3>Lead Conversion Summary</h3><div class="sub">All {{ auth.hasRole('Agent') ? 'your ' : '' }}leads</div></div><a routerLink="/admin/reports" [queryParams]="{ r: 'conversion-summary' }" class="link-btn">Report</a></div>
+        <div class="panel__body">
+          @let c = d.conversion;
+          <div class="conv">
+            <div class="conv__ring" [style.--pct]="c.conversionRate" role="img" [attr.aria-label]="c.conversionRate + '% of leads converted'"><strong>{{ c.conversionRate }}%</strong><span>converted</span></div>
+            <dl class="conv__stats">
+              <div><dt>Total leads</dt><dd>{{ c.total }}</dd></div>
+              <div><dt>Open</dt><dd>{{ c.open }}</dd></div>
+              <div><dt>Converted</dt><dd class="ok">{{ c.converted }}</dd></div>
+              <div><dt>Lost</dt><dd class="bad">{{ c.lost }}</dd></div>
+              <div><dt>Win rate (closed)</dt><dd>{{ c.winRate }}%</dd></div>
+              <div><dt>Avg. days to convert</dt><dd>{{ c.avgDaysToConvert ?? '—' }}</dd></div>
+              <div class="wide"><dt>Closed deal value</dt><dd>{{ money(c.dealValue) }}</dd></div>
+            </dl>
+          </div>
+          <div class="conv__bar" aria-hidden="true">
+            <span class="conv__seg conv__seg--open" [style.flex-grow]="c.open"></span><span class="conv__seg conv__seg--won" [style.flex-grow]="c.converted"></span><span class="conv__seg conv__seg--lost" [style.flex-grow]="c.lost"></span>
+          </div>
+          <div class="conv__legend"><span><i class="conv__seg--open"></i>Open</span><span><i class="conv__seg--won"></i>Converted</span><span><i class="conv__seg--lost"></i>Lost</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel__head"><div><h3>Recent Activity</h3><div class="sub">Latest changes saved by your team</div></div></div>
+        <div class="panel__body">
+          <ul class="act">
+            @for (a of d.recentActivity; track a.id) {
+              <li>
+                <span class="act__ic" [class]="'act__ic act__ic--' + a.entity"><app-icon [name]="entityIcon(a.entity)" [size]="14" /></span>
+                <div class="act__body">
+                  @if (a.link) { <a [routerLink]="a.link">{{ a.text }}</a> } @else { <span>{{ a.text }}</span> }
+                  <small>{{ ago(a.date) }}{{ a.by ? ' · ' + a.by : '' }}</small>
+                </div>
+              </li>
+            } @empty { <li class="empty-line">No activity recorded yet.</li> }
+          </ul>
+        </div>
+      </section>
+    </div>
+  }
+</div>
+
+<app-lead-form-dialog />
+<app-visit-form-dialog />
+<app-follow-up-dialog />
+<app-customer-form-dialog />

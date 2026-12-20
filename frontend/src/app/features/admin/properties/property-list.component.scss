@@ -1,0 +1,12 @@
+.mb-tabs { margin-bottom: 14px; }
+.tiny { font-size: 10.5px; padding: 1px 6px; margin-left: 4px; }
+.nowrap { white-space: nowrap; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.is-loading { opacity: .6; transition: opacity .2s; }
+
+.price-range { display: flex; align-items: center; gap: 6px; .input { width: 110px; } span { color: var(--pp-ink-400); } }
+.check--sm { font-size: var(--pp-text-sm); white-space: nowrap; }
+.star-btn { border: 0; background: none; cursor: pointer; color: var(--pp-ink-300); padding: 4px; border-radius: 6px; line-height: 0;
+  &:hover { color: var(--pp-orange-600); background: var(--pp-orange-50); } &.is-on { color: var(--pp-orange-600); }
+  &:focus-visible { outline: none; box-shadow: var(--pp-ring); } }
+@media (max-width: 640px) { .price-range { width: 100%; .input { flex: 1; width: auto; } } }

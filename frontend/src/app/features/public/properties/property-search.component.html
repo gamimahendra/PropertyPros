@@ -1,0 +1,118 @@
+@let q = query();
+<section class="ps-head">
+  <div class="container">
+    <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><app-icon name="chevron-right" [size]="12" /><span>Properties</span></nav>
+    <div class="ps-head__row">
+      <h1>{{ heading() }}</h1>
+      <div class="ps-search">
+        <div class="input-icon">
+          <app-icon name="search" [size]="17" />
+          <input class="input" type="search" [value]="searchText()" (input)="onType($any($event.target).value)" placeholder="Search by project, locality or property ID…" aria-label="Search properties" />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="container ps" [class.ps--map]="view() === 'map'">
+  <aside class="ps-rail card card--pad" aria-label="Filters">
+    <app-property-filter [query]="q" [lookups]="lookups()" (changed)="update($event)" (cleared)="clearAll()" />
+  </aside>
+
+  <section class="ps-results" aria-live="polite">
+    <div class="ps-toolbar">
+      <div class="ps-count">
+        @if (result(); as r) { <strong>{{ r.totalCount }}</strong> {{ r.totalCount === 1 ? 'Property' : 'Properties' }} Found }
+        @else { <span class="skeleton" style="display:inline-block;width:140px;height:18px"></span> }
+      </div>
+      <div class="ps-toolbar__right">
+        <button type="button" class="btn btn--outline btn--sm ps-filter-btn" (click)="drawerOpen.set(true)">
+          <app-icon name="sliders" [size]="15" /> Filters @if (chips().length) { <span class="ps-badge">{{ chips().length }}</span> }
+        </button>
+        <div class="ps-sort">
+          <span class="muted text-sm hide-mobile">Sort by:</span>
+          <select class="select select--sm" aria-label="Sort by" (change)="update({ sort: $any($event.target).value })">
+            @for (o of sortOptions; track o.id) { <option [value]="o.id" [selected]="(q.sort || 'latest') === o.id">{{ o.name }}</option> }
+          </select>
+        </div>
+        <div class="segmented" role="group" aria-label="View">
+          <button type="button" [class.is-active]="view() === 'grid'" (click)="setView('grid')" aria-label="Grid view"><app-icon name="grid" [size]="15" /><span class="hide-mobile">Grid</span></button>
+          <button type="button" [class.is-active]="view() === 'list'" (click)="setView('list')" aria-label="List view"><app-icon name="list" [size]="15" /><span class="hide-mobile">List</span></button>
+          <button type="button" [class.is-active]="view() === 'map'" (click)="setView('map')" aria-label="Map view"><app-icon name="map" [size]="15" /><span class="hide-mobile">Map</span></button>
+        </div>
+      </div>
+    </div>
+
+    @if (chips().length) {
+      <div class="ps-chips">
+        @for (c of chips(); track c.key) {
+          <button type="button" class="chip" (click)="update(c.patch)">{{ c.label }} <app-icon name="x" [size]="12" /></button>
+        }
+        <button type="button" class="link-btn" (click)="clearAll()">Clear all</button>
+      </div>
+    }
+
+    @if (state().error) {
+      <div class="card"><app-error-state title="Could not load properties" (retry)="reload.set(reload() + 1)" /></div>
+    } @else if (!result() && state().loading) {
+      <app-loading-state variant="cards" [count]="6" />
+    } @else if (result(); as r) {
+      @if (r.items.length === 0) {
+        <div class="card">
+          <app-empty-state icon="search" title="No properties match your filters" message="Try widening your budget, choosing more locations, or removing a filter.">
+            <button type="button" class="btn btn--primary btn--sm" (click)="clearAll()">Clear all filters</button>
+            <a routerLink="/property-finder" class="btn btn--outline btn--sm">Use Smart Finder</a>
+          </app-empty-state>
+        </div>
+      } @else {
+        <div [class.is-loading]="state().loading">
+          @switch (view()) {
+            @case ('map') {
+              <div class="ps-split">
+                <div class="ps-split__list">
+                  @for (p of r.items; track p.id) {
+                    <app-property-card [id]="'res-' + p.id" [property]="p" variant="compact" [selected]="hoveredId() === p.id" (hovered)="hoveredId.set($event)" />
+                  }
+                </div>
+                <div class="ps-split__map">
+                  <app-map-view [properties]="r.items" [selectedId]="hoveredId()" (markerClick)="selectFromMap($event)" />
+                  <a class="btn btn--white btn--sm ps-split__full" routerLink="/map-search" [queryParams]="mapParams()"><app-icon name="map-search" [size]="15" /> Full map with nearby places</a>
+                </div>
+              </div>
+            }
+            @case ('list') {
+              <div class="ps-list">
+                @for (p of r.items; track p.id) { <app-property-card [property]="p" variant="list" /> }
+              </div>
+            }
+            @default {
+              <div class="ps-grid">
+                @for (p of r.items; track p.id) { <app-property-card [property]="p" /> }
+              </div>
+            }
+          }
+        </div>
+        @if (view() !== 'map') {
+          <div class="ps-foot">
+            <span class="muted text-sm">Showing {{ showingFrom() }} to {{ showingTo() }} of {{ r.totalCount }} properties</span>
+            <app-pager [page]="r.page" [totalPages]="r.totalPages" (pageChange)="goToPage($event)" />
+          </div>
+        }
+      }
+    }
+  </section>
+</div>
+
+<!-- Mobile filter drawer -->
+<div class="drawer" [class.is-open]="drawerOpen()" role="dialog" aria-modal="true" aria-label="Filters" [attr.aria-hidden]="!drawerOpen()">
+  <div class="drawer__scrim" (click)="drawerOpen.set(false)"></div>
+  <div class="drawer__panel">
+    <div class="drawer__body">
+      <app-property-filter [query]="q" [lookups]="lookups()" (changed)="update($event)" (cleared)="clearAll()" />
+    </div>
+    <div class="drawer__foot">
+      <button type="button" class="btn btn--outline" (click)="clearAll()">Reset</button>
+      <button type="button" class="btn btn--accent" (click)="drawerOpen.set(false)">Show {{ result()?.totalCount ?? '' }} Properties</button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,90 @@
+<div class="admin-page">
+  <app-page-header title="Follow-ups" subtitle="Every active lead should have a clear next action.">
+    <button type="button" class="btn btn--primary" (click)="dialog.openCreate()"><app-icon name="plus" [size]="16" /> Add Follow-up</button>
+  </app-page-header>
+
+  <div class="sum">
+    @for (t of tabs; track t.id) {
+      <button type="button" class="sum__card" [class]="'sum__card sum__card--' + t.id" [class.is-active]="bucket() === t.id" (click)="set(bucket, t.id)">
+        <span>{{ t.label }}</span><strong>{{ summary()?.[t.key] ?? '—' }}</strong>
+      </button>
+    }
+    <div class="sum__card sum__card--warn"><span>Leads without next action</span><strong>{{ summary()?.leadsWithoutNextAction ?? '—' }}</strong></div>
+  </div>
+
+  <div class="grid-main-side">
+    <div>
+      <div class="filter-bar">
+        <div class="input-icon grow"><app-icon name="search" [size]="16" />
+          <input #fuSearch class="input input--sm" type="search" placeholder="Search title, customer, phone or note…" (input)="onSearch($any($event.target).value)" aria-label="Search follow-ups" /></div>
+        <select class="select select--sm" style="width:150px" aria-label="Action type" (change)="set(type, $any(sel($event)))">
+          @for (o of typeOpts; track o.name) { <option [value]="o.id ?? ''" [selected]="o.id === type()">{{ o.name }}</option> }
+        </select>
+        <select class="select select--sm" style="width:140px" aria-label="Priority" (change)="set(priority, $any(sel($event)))">
+          @for (o of priorityOpts; track o.name) { <option [value]="o.id ?? ''" [selected]="o.id === priority()">{{ o.name }}</option> }
+        </select>
+        @if (hasFilters()) { <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters(fuSearch)"><app-icon name="x" [size]="14" /> Clear</button> }
+      </div>
+      @switch (state().status) {
+        @case ('loading') { <div class="panel"><div class="panel__body"><app-loading-state variant="rows" [count]="6" /></div></div> }
+        @case ('error') { <div class="panel"><app-error-state /></div> }
+        @default {
+          <div class="panel">
+            @for (f of state().items; track f.id) {
+              <div class="fu" [class.fu--overdue]="late(f)">
+                <span class="fu__ic" [class]="'fu__ic fu__ic--' + f.followUpType"><app-icon [name]="icon(f.followUpType)" [size]="18" /></span>
+                <div class="fu__main">
+                  <div class="row" style="flex-wrap:wrap;gap:6px">
+                    <strong class="fu__title">{{ f.title }}</strong>
+                    <app-status-badge kind="priority" [value]="f.priority" />
+                    @if (late(f)) { <span class="badge badge--red"><app-icon name="alert" [size]="11" /> Overdue</span> }
+                  </div>
+                  <div class="row text-sm" style="gap:6px;flex-wrap:wrap">
+                    @if (f.leadId) { <a class="cell-main" [routerLink]="['/admin/leads', f.leadId]">{{ f.customerName }}</a><span class="muted text-xs">{{ f.leadCode }}</span>
+                      @if (f.leadStatus) { <app-status-badge kind="lead" [value]="f.leadStatus" /> } }
+                    @else { <a class="cell-main" [routerLink]="['/admin/customers', f.customerId]">{{ f.customerName }}</a><span class="muted text-xs">Customer</span> }
+                  </div>
+                  @if (f.notes) { <div class="fu__note">{{ f.notes }}</div> }
+                  <div class="cell-sub">
+                    @if (f.status === 'Completed') { Completed {{ f.completedDate | date: 'dd MMM, hh:mm a' }} · {{ f.outcome }} }
+                    @else { <span [class.overdue]="f.isOverdue">Due {{ f.dueDate | date: 'EEE dd MMM, hh:mm a' }} ({{ ago(f.dueDate) }})</span> }
+                    @if (f.propertyTitle) { · {{ f.propertyTitle }} } · {{ f.assignedAgentName ?? 'Unassigned' }}
+                  </div>
+                </div>
+                @if (f.status === 'Pending') {
+                  <div class="fu__actions">
+                    <a class="icon-btn icon-btn--sm" [href]="tel(f)" (click)="contact(f, 'Call')" title="Call"><app-icon name="phone" [size]="14" /></a>
+                    <a class="icon-btn icon-btn--sm" [href]="wa(f)" target="_blank" rel="noopener" (click)="contact(f, 'WhatsApp')" title="WhatsApp"><app-icon name="whatsapp" [size]="14" /></a>
+                    <a class="icon-btn icon-btn--sm" [class.is-disabled]="!f.customerEmail" [href]="f.customerEmail ? mail(f) : null" (click)="f.customerEmail && contact(f, 'Email')" [title]="f.customerEmail ? 'Email' : 'No email on file'"><app-icon name="mail" [size]="14" /></a>
+                    <button type="button" class="icon-btn icon-btn--sm" title="Schedule meeting" (click)="meeting(f)"><app-icon name="users" [size]="14" /></button>
+                    <button type="button" class="icon-btn icon-btn--sm" title="Edit" aria-label="Edit follow-up" (click)="dialog.openEdit(f)"><app-icon name="edit" [size]="14" /></button>
+                    <button type="button" class="btn btn--outline btn--sm" (click)="dialog.openReschedule(f)">Reschedule</button>
+                    <button type="button" class="btn btn--success btn--sm" (click)="dialog.openComplete(f)"><app-icon name="check" [size]="14" /> Complete</button>
+                    <button type="button" class="icon-btn icon-btn--sm" title="Cancel follow-up" aria-label="Cancel follow-up" (click)="cancel(f)"><app-icon name="x" [size]="14" /></button>
+                  </div>
+                }
+              </div>
+            } @empty {
+              <app-empty-state icon="check-circle" [title]="bucket() === 'overdue' ? 'Nothing overdue' : 'No follow-ups here'" message="Great work — switch tabs or add a follow-up for a lead." />
+            }
+          </div>
+          @if (state().totalPages > 1) { <div class="mt-2"><app-pager [page]="page()" [totalPages]="state().totalPages" (pageChange)="goPage($event)" /></div> }
+        }
+      }
+    </div>
+
+    <aside class="panel">
+      <div class="panel__head"><div><h3>Leads without a next action</h3><div class="sub">Schedule a follow-up so nothing slips</div></div></div>
+      <div class="panel__body">
+        @for (l of noNext(); track l.id) {
+          <div class="list-row">
+            <app-avatar [name]="l.customerName" size="sm" />
+            <div class="meta"><a class="title" [routerLink]="['/admin/leads', l.id]">{{ l.customerName }}</a><div class="sub truncate">{{ l.leadCode }} · {{ l.requirement || 'Lead' }}</div></div>
+            <button type="button" class="btn btn--soft btn--sm" (click)="dialog.openCreate(l)">Add</button>
+          </div>
+        } @empty { <app-empty-state [compact]="true" icon="check-circle" title="All active leads have a next action" /> }
+      </div>
+    </aside>
+  </div>
+</div>
+<app-follow-up-dialog />

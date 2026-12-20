@@ -1,0 +1,62 @@
+<header class="pp-header" [class.is-scrolled]="scrolled()">
+  <div class="container pp-header__in">
+    <a routerLink="/" class="brand" [attr.aria-label]="company.name + ' home'">
+      <app-brand [size]="36" />
+    </a>
+
+    <nav class="pp-nav" aria-label="Main">
+      @for (n of nav; track n.label) {
+        <a [routerLink]="n.link" [queryParams]="n.query" routerLinkActive="is-active" [routerLinkActiveOptions]="n.match" ariaCurrentWhenActive="page">{{ n.label }}</a>
+      }
+    </nav>
+
+    <div class="pp-header__actions">
+            <a routerLink="/favourites" class="icon-btn" aria-label="Saved properties">
+        <app-icon name="heart" [size]="17" />
+        @if (favourites.count()) { <span class="pp-dot">{{ favourites.count() }}</span> }
+      </a>
+      <a routerLink="/list-property" class="btn btn--primary btn--sm hide-mobile">List Your Property</a>
+      @if (auth.user(); as u) {
+        <div class="pp-user hide-mobile">
+          <button type="button" class="pp-user__btn" (click)="userMenu.set(!userMenu())" [attr.aria-expanded]="userMenu()" aria-haspopup="menu">
+            <span class="pp-user__av">{{ initials(u.fullName) }}</span><span class="pp-user__name">{{ u.fullName.split(' ')[0] }}</span><app-icon name="chevron-down" [size]="14" />
+          </button>
+          @if (userMenu()) {
+            <div class="menu" role="menu" style="right:0;top:calc(100% + 8px)" (click)="userMenu.set(false)">
+              @if (auth.isStaff()) { <a routerLink="/admin/dashboard" role="menuitem"><app-icon name="dashboard" [size]="16" /> Admin portal</a> }
+              <a routerLink="/favourites" role="menuitem"><app-icon name="heart" [size]="16" /> Saved properties</a>
+              <a routerLink="/compare" role="menuitem"><app-icon name="compare" [size]="16" /> Compare</a>
+              <hr />
+              <button type="button" role="menuitem" (click)="logout()"><app-icon name="log-out" [size]="16" /> Sign out</button>
+            </div>
+          }
+        </div>
+      } @else {
+        <a routerLink="/login" class="btn btn--ghost btn--sm hide-mobile">Login</a>
+        <a routerLink="/register" class="btn btn--outline btn--sm hide-mobile pp-register">Register</a>
+      }
+      <button type="button" class="icon-btn pp-burger" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="mobile-nav" aria-label="Menu">
+        <app-icon [name]="menuOpen() ? 'x' : 'menu'" [size]="20" />
+      </button>
+    </div>
+  </div>
+
+  <div id="mobile-nav" class="pp-mnav" [class.is-open]="menuOpen()">
+    @for (n of nav; track n.label) {
+      <a [routerLink]="n.link" [queryParams]="n.query" routerLinkActive="is-active" [routerLinkActiveOptions]="n.match" ariaCurrentWhenActive="page">{{ n.label }} <app-icon name="chevron-right" [size]="16" /></a>
+    }
+    <a routerLink="/property-finder">Smart Property Finder <app-icon name="chevron-right" [size]="16" /></a>
+    <a routerLink="/favourites">Saved Properties ({{ favourites.count() }}) <app-icon name="chevron-right" [size]="16" /></a>
+    <div class="pp-mnav__cta">
+      <a routerLink="/list-property" class="btn btn--primary btn--block">List Your Property</a>
+      <a [href]="tel" class="btn btn--outline btn--block"><app-icon name="phone" [size]="16" /> Call {{ company.phone }}</a>
+      @if (auth.user()) {
+        @if (auth.isStaff()) { <a routerLink="/admin/dashboard" class="btn btn--ghost btn--block">Admin Portal</a> }
+        <button type="button" class="btn btn--ghost btn--block" (click)="logout()">Sign out</button>
+      } @else {
+        <div class="row" style="gap:8px"><a routerLink="/login" class="btn btn--ghost btn--block">Login</a><a routerLink="/register" class="btn btn--outline btn--block">Register</a></div>
+      }
+    </div>
+  </div>
+</header>
+@if (menuOpen()) { <div class="pp-scrim" (click)="menuOpen.set(false)"></div> }

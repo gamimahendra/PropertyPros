@@ -1,0 +1,70 @@
+<section class="page-hero">
+  <div class="container">
+    <nav class="crumbs"><a routerLink="/">Home</a><app-icon name="chevron-right" [size]="12" /><span>Compare</span></nav>
+    <h1>Compare Properties</h1>
+    <p>See up to three properties side by side. Best values in each row are highlighted.</p>
+  </div>
+</section>
+
+<div class="container sec">
+  @switch (state().status) {
+    @case ('loading') { <app-loading-state variant="cards" [count]="3" /> }
+    @case ('error') { <div class="card"><app-error-state title="Could not load the comparison" (retry)="retry()" /></div> }
+    @case ('empty') {
+      <div class="card"><app-empty-state icon="compare" title="Nothing to compare yet" message="Use the compare icon on property cards to add 2–3 properties.">
+        <a routerLink="/properties" class="btn btn--primary btn--sm">Browse Properties</a></app-empty-state></div>
+    }
+    @default {
+      <div class="cmp-wrap scroll-x">
+        <table class="cmp" [style.--cols]="items().length">
+          <thead>
+            <tr>
+              <th class="cmp__label"></th>
+              @for (p of items(); track p.id) {
+                <th class="cmp__head">
+                  <button type="button" class="cmp__remove" (click)="remove(p.id)" [attr.aria-label]="'Remove ' + p.title"><app-icon name="x" [size]="14" /></button>
+                  <img [src]="cover(p)" [alt]="p.title" appImgFallback />
+                  <a class="cmp__title" [routerLink]="['/properties', p.id]">{{ p.title }}</a>
+                  <div class="cmp__price">{{ price(p) }}</div>
+                </th>
+              }
+              @if (items().length < 3) {
+                <th class="cmp__head cmp__add"><a routerLink="/properties" class="cmp__add-box"><app-icon name="plus" [size]="22" /><span>Add property</span></a></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows(); track r.label) {
+              <tr>
+                <th class="cmp__label">{{ r.label }}</th>
+                @for (v of r.values; track $index) { <td [class.is-best]="r.best === $index">{{ v }}</td> }
+                @if (items().length < 3) { <td></td> }
+              </tr>
+            }
+            <tr class="cmp__section"><th [attr.colspan]="items().length + 2">Amenities</th></tr>
+            @for (a of amenityRows(); track a.name) {
+              <tr>
+                <th class="cmp__label">{{ a.name }}</th>
+                @for (h of a.has; track $index) {
+                  <td>@if (h) { <span class="cmp__yes"><app-icon name="check" [size]="16" [stroke]="3" /></span> } @else { <span class="cmp__no"><app-icon name="minus" [size]="16" /></span> }</td>
+                }
+                @if (items().length < 3) { <td></td> }
+              </tr>
+            }
+            <tr>
+              <th class="cmp__label"></th>
+              @for (p of items(); track p.id) {
+                <td class="cmp__actions">
+                  <a class="btn btn--accent btn--sm btn--block" [routerLink]="['/properties', p.id]">View Details</a>
+                  <a class="btn btn--whatsapp btn--sm btn--block" [href]="wa(p)" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="14" /> WhatsApp</a>
+                  <button type="button" class="btn btn--outline btn--sm btn--block" (click)="dialog.open('visit', p)">Schedule Visit</button>
+                </td>
+              }
+              @if (items().length < 3) { <td></td> }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

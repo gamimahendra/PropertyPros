@@ -1,0 +1,127 @@
+<div class="admin-page">
+  <app-page-header title="Properties" subtitle="Every listing — publish, update status, feature and verify.">
+    @if (auth.can('properties.edit')) { <a routerLink="/admin/properties/new" class="btn btn--primary"><app-icon name="plus" [size]="16" /> Add Property</a> }
+  </app-page-header>
+
+  <div class="pill-tabs mb-tabs" role="tablist" aria-label="Status">
+    @for (t of statusTabs; track t.label) {
+      <button type="button" role="tab" [class.is-active]="status() === t.id" [attr.aria-selected]="status() === t.id" (click)="set(status, t.id)">
+        {{ t.label }} @if (count(t.id) !== null) { <span class="count">{{ count(t.id) }}</span> }
+      </button>
+    }
+  </div>
+
+  <div class="filter-bar">
+    <div class="input-icon grow"><app-icon name="search" [size]="16" />
+      <input class="input input--sm" type="search" placeholder="Search title, ID (PP-1001) or location…" [value]="q()" (input)="onSearch($any($event.target).value)" aria-label="Search properties" /></div>
+    <select class="select select--sm" style="width:160px" aria-label="Type" (change)="set(type, $any(sel($event)))">
+      <option value="">All types</option>@for (o of opts.propertyType; track o.id) { <option [value]="o.id" [selected]="type() === o.id">{{ o.name }}</option> }
+    </select>
+    <select class="select select--sm" style="width:150px" aria-label="Sale or rent" (change)="set(purpose, $any(sel($event)))">
+      <option value="" [selected]="!purpose()">All purposes</option><option value="Sale" [selected]="purpose() === 'Sale'">Buy (residential)</option>
+      <option value="Rent" [selected]="purpose() === 'Rent'">Rent (residential)</option><option value="Commercial" [selected]="purpose() === 'Commercial'">Commercial</option>
+    </select>
+    <div class="price-range" role="group" aria-label="Price range">
+      <input class="input input--sm" type="number" min="0" inputmode="numeric" placeholder="Min ₹" aria-label="Minimum price (₹)" [value]="minPrice() ?? ''" (change)="setPrice(minPrice, $any($event.target).value)" />
+      <span aria-hidden="true">–</span>
+      <input class="input input--sm" type="number" min="0" inputmode="numeric" placeholder="Max ₹" aria-label="Maximum price (₹)" [value]="maxPrice() ?? ''" (change)="setPrice(maxPrice, $any($event.target).value)" />
+    </div>
+    <label class="check check--sm"><input type="checkbox" [checked]="featuredOnly()" (change)="set(featuredOnly, $any($event.target).checked)" /> Featured</label>
+    <select class="select select--sm" style="width:170px" aria-label="Sort by" (change)="sort.set($any($event.target).value); page.set(1)">
+      @for (o of sortOptions; track o.id) { <option [value]="o.id" [selected]="sort() === o.id">{{ o.name }}</option> }
+    </select>
+    @if (!auth.hasRole('Agent')) {
+      <select class="select select--sm" style="width:170px" aria-label="Agent" (change)="set(agentId, sel($event) ? +sel($event)! : null)">
+        <option value="">All agents</option>@for (a of agents()?.agents ?? []; track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+      </select>
+    }
+    @if (hasFilters()) { <button type="button" class="btn btn--ghost btn--sm" (click)="clear()"><app-icon name="x" [size]="14" /> Clear filters</button> }
+  </div>
+  @if (priceError()) { <div class="form-alert form-alert--warning mb-2" role="alert"><app-icon name="alert" [size]="15" /> {{ priceError() }} — no listings can match.</div> }
+
+  <div class="panel">
+    @if (state().status === 'error') {
+      <app-error-state title="Could not load properties" />
+    } @else if (!result()) {
+      <div class="panel__body"><app-loading-state variant="rows" [count]="6" /></div>
+    } @else if (result()!.items.length === 0) {
+      <app-empty-state icon="building" title="No properties found" [message]="hasFilters() ? 'No listing matches these filters.' : 'Add your first listing to get started.'">
+        @if (hasFilters()) { <button type="button" class="btn btn--outline btn--sm" (click)="clear()">Clear filters</button> }
+        @if (auth.can('properties.edit')) { <a routerLink="/admin/properties/new" class="btn btn--primary btn--sm">Add Property</a> }
+      </app-empty-state>
+    } @else {
+      <div class="scroll-x" [class.is-loading]="state().status === 'loading'">
+        <table class="table rtable">
+          <thead><tr>
+            <th><app-sort-header field="title" label="Property" [sort]="sort()" (sortChange)="sort.set($event)" /></th>
+            <th>Type</th>
+            <th><app-sort-header field="price" label="Price" [sort]="sort()" (sortChange)="sort.set($event)" /></th>
+            <th>Location</th>
+            @if (!auth.hasRole('Agent')) { <th>Agent</th> }
+            <th>Status</th>
+            <th>Featured</th>
+            <th><app-sort-header field="createdDate" label="Created" [sort]="sort()" (sortChange)="sort.set($event)" /></th>
+            <th><span class="sr-only">Actions</span></th>
+          </tr></thead>
+          <tbody>
+            @for (p of result()!.items; track p.id) {
+              <tr>
+                <td data-label="Property">
+                  <a class="cell-flex" [routerLink]="['/admin/properties', p.id]" style="color:inherit">
+                    <img class="cell-thumb" [src]="img(p.coverImageUrl)" alt="" loading="lazy" appImgFallback />
+                    <div style="min-width:0">
+                      <div class="cell-main ellipsis">{{ p.title }}</div>
+                      <div class="cell-sub">{{ p.propertyCode }}
+                        @if (p.isVerified) { <span class="badge badge--green badge--pill tiny"><app-icon name="verified" [size]="11" /> Verified</span> }
+                        @if (p.isFeatured) { <span class="badge badge--orange badge--pill tiny"><app-icon name="star-filled" [size]="11" /> Featured</span> }
+                      </div>
+                    </div>
+                  </a>
+                </td>
+                <td data-label="Type"><div>{{ typeLabels[p.propertyType] }}</div><div class="cell-sub">{{ p.purpose === 'Rent' ? 'For Rent' : 'For Sale' }}{{ p.bhk ? ' · ' + p.bhk + ' BHK' : '' }}</div></td>
+                <td data-label="Price"><div class="cell-main">{{ price(p) }}</div><div class="cell-sub">{{ area(p.areaSqFt) }}</div></td>
+                <td data-label="Location">{{ p.locality }}<div class="cell-sub">{{ p.city }}</div></td>
+                @if (!auth.hasRole('Agent')) { <td data-label="Agent">{{ p.agentName ?? '—' }}</td> }
+                <td data-label="Status"><app-status-badge kind="property" [value]="p.status" /></td>
+                <td data-label="Featured">
+                  @if (auth.can('properties.verify')) {
+                    <button type="button" class="star-btn" [class.is-on]="p.isFeatured" [attr.aria-pressed]="p.isFeatured" [attr.aria-label]="(p.isFeatured ? 'Remove ' : 'Mark ') + p.propertyCode + (p.isFeatured ? ' from featured' : ' as featured')" (click)="toggleFlag(p, 'isFeatured')">
+                      <app-icon [name]="p.isFeatured ? 'star-filled' : 'star'" [size]="16" /></button>
+                  } @else { {{ p.isFeatured ? 'Yes' : '—' }} }
+                </td>
+                <td data-label="Created" class="nowrap">{{ listedDate(p.createdDate) }}</td>
+                <td class="actions">
+                  <div class="row-actions">
+                    <a class="icon-btn icon-btn--sm" [routerLink]="['/admin/properties', p.id]" title="View" aria-label="View"><app-icon name="eye" [size]="15" /></a>
+                    @if (auth.can('properties.edit')) { <a class="icon-btn icon-btn--sm" [routerLink]="['/admin/properties', p.id, 'edit']" title="Edit" aria-label="Edit"><app-icon name="edit" [size]="15" /></a> }
+                    <div class="menu-wrap">
+                      <button type="button" class="icon-btn icon-btn--sm" aria-label="More actions" aria-haspopup="menu" [attr.aria-expanded]="menuFor() === p.id" (click)="menuFor.set(menuFor() === p.id ? null : p.id)"><app-icon name="more" [size]="15" /></button>
+                      @if (menuFor() === p.id) {
+                        <div class="menu" role="menu" style="right:0;top:calc(100% + 4px)">
+                          @if (p.status !== 'Draft' && p.status !== 'Inactive') { <a role="menuitem" [routerLink]="['/properties', p.id]" target="_blank" rel="noopener"><app-icon name="external" [size]="15" /> View on website</a> }
+                          @if (auth.can('properties.edit')) {
+                            @for (s of opts.propertyStatus; track s.id) {
+                              @if (s.id !== p.status) { <button type="button" role="menuitem" (click)="setStatus(p, s.id)"><app-icon name="tag" [size]="15" /> Mark {{ s.name }}</button> }
+                            }
+                          }
+                          @if (auth.can('properties.verify')) {
+                            <hr />
+                            <button type="button" role="menuitem" (click)="toggleFlag(p, 'isVerified')"><app-icon name="verified" [size]="15" /> {{ p.isVerified ? 'Remove verification' : 'Mark verified' }}</button>
+                            <button type="button" role="menuitem" (click)="toggleFlag(p, 'isFeatured')"><app-icon name="star" [size]="15" /> {{ p.isFeatured ? 'Unfeature' : 'Feature on home page' }}</button>
+                          }
+                          @if (auth.can('properties.delete')) { <hr /><button type="button" role="menuitem" class="danger" (click)="remove(p)"><app-icon name="trash" [size]="15" /> Delete</button> }
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-table-footer [page]="result()!.page" [pageSize]="pageSize()" [total]="result()!.totalCount" (pageChange)="page.set($event)" (pageSizeChange)="pageSize.set($event); page.set(1)" />
+    }
+  </div>
+</div>
+@if (menuFor() !== null) { <div class="menu-scrim" (click)="menuFor.set(null)"></div> }

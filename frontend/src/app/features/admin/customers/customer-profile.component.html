@@ -1,0 +1,102 @@
+<div class="admin-page">
+  @switch (status()) {
+    @case ('loading') { <app-loading-state [height]="380" /> }
+    @case ('error') { <div class="panel"><app-error-state title="Could not load this customer" (retry)="load()" /></div> }
+    @default {
+      @if (p(); as p) {
+        @let c = p.customer;
+        <a routerLink="/admin/customers" class="back"><app-icon name="arrow-left" [size]="15" /> Customers</a>
+        <div class="panel cp-head">
+          <app-avatar [name]="c.fullName" size="xl" />
+          <div class="grow">
+            <div class="row"><h1>{{ c.fullName }}</h1><app-status-badge kind="customer" [value]="c.customerType" /></div>
+            <div class="muted text-sm">{{ c.phone }}@if (c.email) { · {{ c.email }} }@if (c.city) { · {{ c.city }} }</div>
+            <div class="row mt-1">
+              <a class="btn btn--accent btn--sm" [href]="tel()"><app-icon name="phone" [size]="14" /> Call</a>
+              <a class="btn btn--whatsapp btn--sm" [href]="wa()" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="14" /> WhatsApp</a>
+              @if (c.email) { <a class="btn btn--outline btn--sm" [href]="mail()"><app-icon name="mail" [size]="14" /> Email</a> }
+            </div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn--outline btn--sm" (click)="editDialog.open(c)"><app-icon name="edit" [size]="14" /> Edit</button>
+            <button type="button" class="btn btn--outline btn--sm" (click)="leadDialog.open(undefined, { customerId: c.id, requirement: c.requirement, budgetMin: c.budgetMin, budgetMax: c.budgetMax, preferredLocation: c.preferredLocation, propertyType: c.preferredPropertyType, bhk: c.preferredBhk })"><app-icon name="plus" [size]="14" /> New Enquiry</button>
+            <button type="button" class="btn btn--outline btn--sm" (click)="followDialog.openCreate(undefined, 'Call', { id: c.id, fullName: c.fullName })"><app-icon name="clock" [size]="14" /> Add Follow-up</button>
+            <button type="button" class="btn btn--primary btn--sm" (click)="visitDialog.open(undefined, { customerId: c.id })"><app-icon name="calendar" [size]="14" /> Schedule Visit</button>
+            @if (auth.can('customers.delete')) { <button type="button" class="btn btn--ghost btn--sm" style="color:var(--pp-red-600)" (click)="remove()"><app-icon name="trash" [size]="14" /> Delete</button> }
+          </div>
+        </div>
+
+        <div class="cp-stats">
+          <div class="panel stat-mini"><span class="v">{{ p.enquiries.length }}</span><span class="l">Enquiries</span></div>
+          <div class="panel stat-mini"><span class="v">{{ p.siteVisits.length }}</span><span class="l">Site visits</span></div>
+          <div class="panel stat-mini"><span class="v">{{ pendingFollowUps() }}</span><span class="l">Pending follow-ups</span></div>
+          <div class="panel stat-mini"><span class="v">{{ p.interestedProperties.length }}</span><span class="l">Interested properties</span></div>
+        </div>
+
+        <div class="grid-main-side" style="--side-w:340px">
+          <div class="panel">
+            <nav class="pill-tabs" style="padding:0 12px">
+              <button type="button" [class.is-active]="tab() === 'activity'" (click)="tab.set('activity')">Activity History</button>
+              <button type="button" [class.is-active]="tab() === 'enquiries'" (click)="tab.set('enquiries')">Linked Leads <span class="count">{{ p.enquiries.length }}</span></button>
+              <button type="button" [class.is-active]="tab() === 'properties'" (click)="tab.set('properties')">Interested Properties <span class="count">{{ p.interestedProperties.length }}</span></button>
+              <button type="button" [class.is-active]="tab() === 'visits'" (click)="tab.set('visits')">Site Visits <span class="count">{{ p.siteVisits.length }}</span></button>
+              <button type="button" [class.is-active]="tab() === 'followups'" (click)="tab.set('followups')">Follow-ups <span class="count">{{ p.followUps.length }}</span></button>
+            </nav>
+            <div class="panel__body">
+              @switch (tab()) {
+                @case ('activity') {
+                  <div class="timeline">
+                    @for (a of p.activity; track $index) {
+                      <div class="tl-item"><div class="tl-title">{{ a.title }}</div>@if (a.description) { <div class="tl-desc">{{ a.description }}</div> }
+                        <div class="tl-meta">{{ a.date | date: 'dd MMM yyyy, hh:mm a' }}@if (a.by) { · {{ a.by }} }</div></div>
+                    } @empty { <app-empty-state [compact]="true" icon="history" title="No activity yet" /> }
+                  </div>
+                }
+                @case ('enquiries') {
+                  @for (l of p.enquiries; track l.id) {
+                    <a class="list-row" [routerLink]="['/admin/leads', l.id]" style="color:inherit">
+                      <div class="meta"><div class="title">{{ l.leadCode }} · {{ l.requirement || l.propertyTitle || 'Enquiry' }}</div>
+                        <div class="sub">{{ l.createdDate | date: 'dd MMM yyyy' }} · {{ l.source }} · {{ l.assignedAgentName ?? 'Unassigned' }} · budget {{ price(l.budgetMax ?? l.budgetMin) }}</div></div>
+                      <app-status-badge kind="lead" [value]="l.status" />
+                    </a>
+                  } @empty { <app-empty-state [compact]="true" icon="funnel" title="No enquiries" /> }
+                }
+                @case ('properties') {
+                  @if (p.interestedProperties.length) { <div class="props">@for (x of p.interestedProperties; track x.id) { <app-property-card [property]="x" variant="grid" [showActions]="false" [link]="['/admin/properties', x.id]" /> }</div> }
+                  @else { <app-empty-state [compact]="true" icon="building" title="No properties linked yet" /> }
+                }
+                @case ('visits') {
+                  @for (v of p.siteVisits; track v.id) {
+                    <div class="list-row">
+                      <div class="date-tile"><div class="d">{{ v.visitDate | date: 'dd' }}</div><div class="m">{{ v.visitDate | date: 'MMM' }}</div></div>
+                      <div class="meta"><div class="title">{{ v.propertyTitle }}</div><div class="sub">{{ v.visitDate | date: 'EEE, hh:mm a' }} · {{ v.agentName ?? '—' }}@if (v.feedback) { · “{{ v.feedback }}” }</div></div>
+                      <app-status-badge kind="visit" [value]="v.status" />
+                    </div>
+                  } @empty { <app-empty-state [compact]="true" icon="calendar" title="No site visits" /> }
+                }
+                @case ('followups') {
+                  @for (f of p.followUps; track f.id) {
+                    <div class="list-row">
+                      <app-status-badge kind="followupType" [value]="f.followUpType" />
+                      <div class="meta"><div class="title">{{ f.title }}</div><div class="sub">Due {{ f.dueDate | date: 'dd MMM, hh:mm a' }}@if (f.outcome) { · {{ f.outcome }} }</div></div>
+                      <app-status-badge kind="followup" [value]="f.status" />
+                    </div>
+                  } @empty { <app-empty-state [compact]="true" icon="clock" title="No follow-ups" /> }
+                }
+              }
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel__head"><h3>Profile</h3></div>
+            <div class="panel__body"><dl class="kv">@for (i of info(); track i.k) { <dt>{{ i.k }}</dt><dd>{{ i.v }}</dd> }</dl>
+              @if (c.notes) { <p class="muted text-sm" style="margin-top:14px;background:var(--pp-ink-50);padding:10px;border-radius:8px">{{ c.notes }}</p> }</div>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>
+<app-customer-form-dialog />
+<app-lead-form-dialog />
+<app-visit-form-dialog />
+<app-follow-up-dialog />

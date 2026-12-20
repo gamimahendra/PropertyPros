@@ -1,0 +1,98 @@
+<div class="admin-page">
+  @switch (status()) {
+    @case ('loading') { <app-loading-state [height]="380" /> }
+    @case ('error') { <div class="panel"><app-error-state title="Could not load this agent"  /></div> }
+    @default {
+      @if (p(); as p) {
+        @let a = p.agent;
+        @if (auth.can('agents.view')) { <a routerLink="/admin/agents" class="back"><app-icon name="arrow-left" [size]="15" /> Agents</a> }
+        <div class="panel ap-head">
+          <app-avatar [name]="a.fullName" [src]="a.photoUrl" size="xl" />
+          <div class="grow">
+            <div class="row"><h1>{{ a.fullName }}</h1><span class="badge badge--pill" [class.badge--green]="a.isActive" [class.badge--gray]="!a.isActive">{{ a.isActive ? 'Active' : 'Inactive' }}</span></div>
+            <div class="muted text-sm">{{ a.designation }} · {{ a.experienceYears }} years · {{ p.languages }}@if (p.reraNumber) { · RERA {{ p.reraNumber }} }</div>
+            @if (p.bio) { <p class="text-sm" style="margin:8px 0 0;max-width:640px">{{ p.bio }}</p> }
+          </div>
+          <div class="row">
+            <a class="btn btn--accent btn--sm" [href]="tel()"><app-icon name="phone" [size]="14" /> {{ a.phone }}</a>
+            <a class="btn btn--whatsapp btn--sm" [href]="wa()" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="14" /></a>
+            <a class="btn btn--outline btn--sm" [href]="mail()"><app-icon name="mail" [size]="14" /></a>
+            @if (auth.can('agents.manage')) {
+              <button type="button" class="btn btn--outline btn--sm" (click)="dialog.open(a.id)"><app-icon name="edit" [size]="14" /> Edit</button>
+              @if (a.isActive) { <button type="button" class="btn btn--ghost btn--sm" (click)="handover.open(a.id, 'deactivate')"><app-icon name="x-circle" [size]="14" /> Deactivate</button> }
+              @else { <button type="button" class="btn btn--soft btn--sm" (click)="activate()"><app-icon name="check-circle" [size]="14" /> Reactivate</button> }
+              <button type="button" class="btn btn--ghost btn--sm" style="color:var(--pp-red-600)" (click)="handover.open(a.id, 'delete')"><app-icon name="trash" [size]="14" /> Delete</button>
+            }
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="panel stat-mini"><span class="v">{{ a.assignedProperties }}</span><span class="l">Assigned properties</span></div>
+          <div class="panel stat-mini"><span class="v">{{ a.assignedLeads }}</span><span class="l">Assigned leads</span></div>
+          <div class="panel stat-mini"><span class="v">{{ a.siteVisits }}</span><span class="l">Site visits</span></div>
+          <div class="panel stat-mini"><span class="v">{{ a.conversions }}</span><span class="l">Conversions</span></div>
+          <div class="panel stat-mini"><span class="v">{{ p.conversionRate }}%</span><span class="l">Conversion rate</span></div>
+          <div class="panel stat-mini"><span class="v">{{ price(a.salesValue) }}</span><span class="l">Total sales value</span></div>
+        </div>
+
+        <div class="grid-main-side" style="margin-bottom:20px">
+          <section class="panel">
+            <div class="panel__head"><div><h3>Sales Performance</h3><div class="sub">Closed deal value per month · last 6 months</div></div></div>
+            <div class="panel__body">
+              <app-column-chart [labels]="salesLabels()" [series]="salesSeries()" [height]="230" [money]="true" caption="Monthly sales value" />
+              @if (targetPct() !== null) {
+                <div class="target"><div class="row-between"><span class="muted">This month vs target ({{ price(p.monthlyTarget) }})</span><strong>{{ targetPct() }}%</strong></div>
+                  <div class="bar mt-1"><span [style.width.%]="targetPct()" style="background:var(--pp-green-600)"></span></div></div>
+              }
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel__head"><h3>Lead Pipeline</h3></div>
+            <div class="panel__body pipe">
+              @for (s of p.pipeline; track s.status) {
+                <div class="pipe__row"><span>{{ labels[s.status] }}</span><div class="bar"><span [style.width.%]="(s.count / pipeMax()) * 100"></span></div><strong>{{ s.count }}</strong></div>
+              }
+            </div>
+          </section>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:20px">
+          <section class="panel">
+            <div class="panel__head"><h3>Recent Leads</h3><a routerLink="/admin/leads" class="link-btn">All leads</a></div>
+            <div class="panel__body">
+              @for (l of p.recentLeads; track l.id) {
+                <a class="list-row" [routerLink]="['/admin/leads', l.id]" style="color:inherit">
+                  <app-avatar [name]="l.customerName" size="sm" />
+                  <div class="meta"><div class="title">{{ l.customerName }}</div><div class="sub truncate">{{ l.requirement || l.propertyTitle }}</div></div>
+                  <app-status-badge kind="lead" [value]="l.status" />
+                </a>
+              } @empty { <app-empty-state [compact]="true" icon="funnel" title="No leads assigned" /> }
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel__head"><h3>Upcoming Site Visits</h3></div>
+            <div class="panel__body">
+              @for (v of p.upcomingVisits; track v.id) {
+                <div class="list-row">
+                  <div class="date-tile"><div class="d">{{ v.visitDate | date: 'dd' }}</div><div class="m">{{ v.visitDate | date: 'MMM' }}</div></div>
+                  <div class="meta"><div class="title">{{ v.customerName }}</div><div class="sub truncate">{{ v.visitDate | date: 'hh:mm a' }} · {{ v.propertyTitle }}</div></div>
+                  <app-status-badge kind="visit" [value]="v.status" />
+                </div>
+              } @empty { <app-empty-state [compact]="true" icon="calendar" title="No upcoming visits" /> }
+            </div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel__head"><h3>Assigned Properties</h3></div>
+          <div class="panel__body">
+            @if (p.properties.length) { <div class="props">@for (x of p.properties; track x.id) { <app-property-card [property]="x" [showActions]="false" [link]="['/admin/properties', x.id]" /> }</div> }
+            @else { <app-empty-state [compact]="true" icon="building" title="No properties assigned" /> }
+          </div>
+        </section>
+      }
+    }
+  }
+</div>
+<app-agent-form-dialog />
+<app-agent-handover-dialog (done)="onHandover($event)" />

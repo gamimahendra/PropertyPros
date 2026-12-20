@@ -1,0 +1,97 @@
+<div class="adm" [class.is-collapsed]="collapsed()" [class.is-mobile-open]="mobileOpen()">
+  <aside class="side" aria-label="Admin navigation">
+    <a routerLink="/admin/dashboard" class="side__brand">
+      <app-brand [size]="34" textClass="side__brand-text" />
+    </a>
+    <nav class="side__nav">
+      @for (n of nav(); track n.link) {
+        <a [routerLink]="n.link" class="side__link" [class.is-active]="isActive(n)" [attr.aria-current]="isActive(n) ? 'page' : null" [attr.title]="collapsed() ? n.label : null">
+          <app-icon [name]="n.icon" [size]="19" />
+          <span>{{ n.label }}</span>
+          @if (n.label === 'Follow-ups' && alerts()) { <em class="side__count">{{ alerts() }}</em> }
+        </a>
+      }
+    </nav>
+    <div class="side__foot">
+      <a routerLink="/" class="side__link" [attr.title]="collapsed() ? 'Back to Website' : null"><app-icon name="arrow-left" [size]="19" /><span>Back to Website</span></a>
+      <button type="button" class="side__link" (click)="logout()" [attr.title]="collapsed() ? 'Logout' : null"><app-icon name="log-out" [size]="19" /><span>Logout</span></button>
+    </div>
+  </aside>
+  @if (mobileOpen()) { <div class="side-scrim" (click)="mobileOpen.set(false)"></div> }
+
+  <div class="main">
+    <header class="admin-topbar">
+      <button type="button" class="icon-btn icon-btn--plain" (click)="toggleSidebar()" aria-label="Toggle navigation"><app-icon name="menu" [size]="20" /></button>
+      <span class="topbar__title show-mobile">{{ pageTitle() }}</span>
+      <form class="topbar__search hide-mobile" (submit)="$event.preventDefault(); globalSearch()" role="search">
+        <app-icon name="search" [size]="16" />
+        <input type="search" placeholder="Search leads, customers or property ID (PP-1001)…" [value]="search()" (input)="search.set($any($event.target).value)" aria-label="Search" />
+      </form>
+      <div class="topbar__right">
+        <div class="pop-wrap">
+          <button type="button" class="icon-btn" (click)="bellOpen.set(!bellOpen()); userMenu.set(false)" [attr.aria-label]="'Notifications' + (unread() ? ', ' + unread() + ' unread' : '')" [attr.aria-expanded]="bellOpen()">
+            <app-icon name="bell" [size]="18" />
+            @if (unread()) { <span class="topbar__dot">{{ unread() > 99 ? '99+' : unread() }}</span> }
+          </button>
+          @if (bellOpen()) {
+            <div class="pop pop--bell" role="dialog" aria-label="Notifications">
+              <div class="pop__head pop__head--row"><span>Notifications</span>
+                @if (unread()) { <button type="button" class="link-btn" (click)="markAllRead()">Mark all as read</button> }</div>
+              <div class="pop__scroll">
+                @for (n of notifications(); track n.id) {
+                  <a [routerLink]="n.link" [queryParams]="n.query ?? null" class="pop__item" [class.is-unread]="!isRead(n)" (click)="markRead(n)">
+                    <span class="dot-ic" [class]="'dot-ic dot-ic--' + n.tone"><app-icon [name]="n.icon" [size]="15" /></span>
+                    <div><strong>{{ n.title }}</strong><small>{{ n.text }}</small><small class="muted">{{ ago(n.date) }}</small></div>
+                  </a>
+                } @empty { <div class="pop__item muted">You're all caught up.</div> }
+              </div>
+              @if (summary(); as s) {
+                <a routerLink="/admin/follow-ups" class="pop__foot">{{ s.overdue }} overdue · {{ s.today }} due today · {{ s.leadsWithoutNextAction }} leads without next action</a>
+              }
+              <div class="pop__note">In-app only — no email, SMS or push messages are sent.</div>
+            </div>
+          }
+        </div>
+        <div class="pop-wrap">
+          <button type="button" class="topbar__user" (click)="userMenu.set(!userMenu()); bellOpen.set(false)" aria-haspopup="menu">
+            <app-avatar [name]="auth.user()?.fullName ?? ''" size="sm" />
+            <span class="hide-mobile"><strong>{{ auth.user()?.fullName }}</strong><small>{{ auth.user()?.role }}</small></span>
+            <app-icon name="chevron-down" [size]="15" class="hide-mobile" />
+          </button>
+          @if (userMenu()) {
+            <div class="pop" role="menu">
+              <div class="pop__head">{{ auth.user()?.email }}</div>
+              @if (auth.user()?.agentId) { <a class="pop__item" [routerLink]="['/admin/agents', auth.user()?.agentId]"><app-icon name="user" [size]="16" /> My agent profile</a> }
+              <a class="pop__item" routerLink="/admin/profile"><app-icon name="user" [size]="16" /> My profile & password</a>
+              <a class="pop__item" routerLink="/admin/settings"><app-icon name="settings" [size]="16" /> Settings</a>
+              <a class="pop__item" routerLink="/"><app-icon name="arrow-left" [size]="16" /> Back to website</a>
+              <button type="button" class="pop__item" (click)="logout()"><app-icon name="log-out" [size]="16" /> Logout</button>
+            </div>
+          }
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <nav class="crumbbar" aria-label="Breadcrumb">
+        <ol>
+          @for (c of crumbs(); track $index; let last = $last) {
+            <li>
+              @if (c.link && !last) { <a [routerLink]="c.link">{{ c.label }}</a> } @else { <span [attr.aria-current]="last ? 'page' : null">{{ c.label }}</span> }
+              @if (!last) { <app-icon name="chevron-right" [size]="12" /> }
+            </li>
+          }
+        </ol>
+      </nav>
+      <router-outlet />
+    </main>
+  </div>
+
+  <nav class="bnav" aria-label="Quick navigation">
+    @for (n of bottomNav(); track n.link) {
+      <a [routerLink]="n.link" [class.is-active]="isActive(n)"><app-icon [name]="n.icon" [size]="20" /><span>{{ n.label }}</span>
+        @if (n.label === 'Follow-ups' && alerts()) { <em>{{ alerts() }}</em> }</a>
+    }
+    <button type="button" (click)="mobileOpen.set(true)"><app-icon name="menu" [size]="20" /><span>More</span></button>
+  </nav>
+</div>

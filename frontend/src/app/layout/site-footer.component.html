@@ -1,0 +1,48 @@
+<footer class="pp-footer">
+  <div class="container pp-footer__grid">
+    <div class="pp-footer__brand">
+      <a routerLink="/" class="brand brand--light"><app-brand [size]="34" /></a>
+      <p>{{ company.tagline }} Helping Ahmedabad families and businesses buy, sell and rent with confidence since 2014.</p>
+      <p class="text-xs">RERA: {{ company.rera }}</p>
+      <div class="pp-social" aria-label="PropertyPro on social media">
+        @for (s of social; track s.label) {
+          <a [href]="s.url" target="_blank" rel="noopener" [attr.aria-label]="s.label + ' (opens in a new tab)'">{{ s.label }}</a>
+        }
+      </div>
+    </div>
+    <div>
+      <h4>Explore</h4>
+      <a routerLink="/properties" [queryParams]="{ purpose: 'Sale' }">Buy Property</a>
+      <a routerLink="/properties" [queryParams]="{ purpose: 'Rent' }">Rent Property</a>
+      <a routerLink="/properties" [queryParams]="{ category: 'commercial' }">Commercial</a>
+      <a routerLink="/properties" [queryParams]="{ isProject: true }">New Projects</a>
+      <a routerLink="/map-search">Map Search</a>
+    </div>
+    <div>
+      <h4>Company</h4>
+      <a routerLink="/about">About Us</a>
+      <a routerLink="/services">Services</a>
+      <a routerLink="/agents">Our Agents</a>
+      <a routerLink="/contact">Contact</a>
+      <a routerLink="/list-property">List Your Property</a>
+    </div>
+    <div>
+      <h4>Tools</h4>
+      <a routerLink="/property-finder">Smart Property Finder</a>
+      <a routerLink="/compare">Compare Properties</a>
+      <a routerLink="/emi-calculator">EMI Calculator</a>
+      <a routerLink="/favourites">Saved Properties</a>
+    </div>
+    <div class="pp-footer__contact">
+      <h4>Get in touch</h4>
+      <a [href]="tel"><app-icon name="phone" [size]="15" /> {{ company.phone }}</a>
+      <a [href]="'mailto:' + company.email"><app-icon name="mail" [size]="15" /> {{ company.email }}</a>
+      <p><app-icon name="map-pin" [size]="15" /> {{ company.address }}</p>
+      <p><app-icon name="clock" [size]="15" /> {{ company.hours }}</p>
+    </div>
+  </div>
+  <div class="container pp-footer__bottom">
+    <span>© {{ year }} {{ company.legalName }}. All rights reserved.</span>
+    <span>Prices and availability are indicative and subject to change.</span>
+  </div>
+</footer>

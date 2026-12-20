@@ -1,0 +1,187 @@
+// ─────────────────────────────────────────────────────────────
+// Modal dialogs, drawers, toasts and dropdown menus (native, CSS-only animation)
+// ─────────────────────────────────────────────────────────────
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  // Above the admin topbar (1000), mobile bottom nav (1100) and sidebar (1200) so footer actions are never covered.
+  z-index: 1300;
+  background: rgba(7, 19, 48, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: pp-fade-in 0.15s ease;
+  @media (max-height: 520px) { padding: 8px 20px; }
+  @media (max-width: 640px) { align-items: flex-end; padding: 0; }
+}
+
+.modal {
+  width: 100%;
+  max-width: var(--modal-width, 560px);
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  background: var(--pp-surface);
+  border-radius: var(--pp-radius-lg);
+  box-shadow: var(--pp-shadow-lg);
+  animation: pp-pop-in 0.18s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+  outline: none;
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--pp-ink-100);
+    h2 { font-size: var(--pp-text-lg); flex: 1; }
+    p { color: var(--pp-ink-500); font-size: var(--pp-text-sm); margin-top: 2px; }
+  }
+  &__head { flex: none; }
+  &__body { padding: 18px 20px; overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; min-height: 0; }
+  &__foot {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--pp-ink-100);
+    background: var(--pp-ink-50);
+    border-radius: 0 0 var(--pp-radius-lg) var(--pp-radius-lg);
+    flex-wrap: wrap;
+    // Dialogs project their buttons inside <div modal-footer>; that wrapper is the buttons' direct parent,
+    // so it carries the action-row layout (the footer's own gap never reaches the buttons).
+    > [modal-footer] {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 12px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+
+  @media (max-height: 520px) {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    &__head { padding: 12px 20px 10px; }
+    &__body { padding: 14px 20px; }
+    &__foot { padding: 10px 20px; }
+  }
+
+  @media (max-width: 640px) {
+    max-width: none;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: var(--pp-radius-lg) var(--pp-radius-lg) 0 0;
+    animation: pp-slide-up 0.22s ease;
+    &__head { padding: 14px 16px 12px; }
+    &__body { padding: 16px; }
+    &__foot {
+      border-radius: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      // Buttons share the row; each keeps its natural width as a minimum so long labels wrap to a new line
+      // instead of squeezing (the 12px gap is kept between rows too).
+      .btn { flex: 1 1 auto; }
+    }
+  }
+}
+
+// Side drawer (mobile filters)
+.side-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(420px, 92vw);
+  z-index: 1001;
+  background: var(--pp-surface);
+  box-shadow: var(--pp-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  animation: pp-slide-left 0.22s ease;
+}
+
+// Toasts
+.toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1400; // above modals, so errors raised from a dialog stay visible
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 32px));
+  pointer-events: none;
+  @media (max-width: 768px) { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--pp-radius-md);
+  background: var(--pp-navy-900);
+  color: #fff;
+  font-size: var(--pp-text-sm);
+  font-weight: 500;
+  box-shadow: var(--pp-shadow-lg);
+  animation: pp-slide-up 0.2s ease;
+  .msg { flex: 1; line-height: 1.45; }
+  .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  &--success .ico { background: var(--pp-green-600); }
+  &--error .ico { background: var(--pp-red-600); }
+  &--warning .ico { background: var(--pp-orange-600); }
+  &--info .ico { background: var(--pp-blue-600); }
+  button { background: none; border: 0; color: rgba(255, 255, 255, 0.7); cursor: pointer; padding: 4px; display: grid; &:hover { color: #fff; } }
+}
+
+// Dropdown menu (row "more" actions, user menu)
+.menu {
+  position: absolute;
+  z-index: 50;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius-md);
+  box-shadow: var(--pp-shadow-md);
+  animation: pp-fade-in 0.12s ease;
+  button, a {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 0;
+    background: none;
+    border-radius: var(--pp-radius-xs);
+    font-size: var(--pp-text-sm);
+    color: var(--pp-ink-700);
+    text-align: left;
+    cursor: pointer;
+    text-decoration: none;
+    &:hover, &:focus-visible { background: var(--pp-ink-50); color: var(--pp-ink-900); outline: none; }
+    &.danger { color: var(--pp-red-600); &:hover { background: var(--pp-red-50); } }
+  }
+  hr { border: 0; border-top: 1px solid var(--pp-ink-100); margin: 4px 0; }
+  max-height: min(70vh, 520px); overflow-y: auto;
+  .menu__label { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--pp-ink-500); }
+  .menu__chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px;
+    .choice { width: auto; padding: 4px 10px; font-size: 12px; border: 1px solid var(--pp-border); border-radius: 999px; }
+    .choice.is-on { background: var(--pp-blue-50); border-color: var(--pp-blue-600); color: var(--pp-blue-700); }
+    .select { width: 100%; } }
+}
+
+@keyframes pp-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pp-pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pp-slide-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes pp-slide-left { from { transform: translateX(100%); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal, .modal-backdrop, .toast, .side-drawer, .menu { animation: none !important; }
+}

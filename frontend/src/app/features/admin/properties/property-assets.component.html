@@ -1,0 +1,89 @@
+@if (!readonly()) {
+  <div class="up">
+    @if (kind() === 'documents') {
+      <div class="up__doc">
+        <dx-text-box placeholder="Document title (optional — defaults to file name)" [value]="docTitle()" (onValueChanged)="docTitle.set($event.value ?? '')" />
+        <dx-select-box [items]="docTypes" valueExpr="id" displayExpr="name" [value]="docType()" (onValueChanged)="docType.set($event.value)" [width]="190" />
+        <label class="up__switch"><dx-switch [value]="docPublic()" (onValueChanged)="docPublic.set($event.value)" /> Show on website</label>
+      </div>
+    }
+    <div class="up__zone">
+      <app-icon name="upload" [size]="22" />
+      <div class="up__text"><strong>Drop files here or click to browse</strong><span>{{ hint() }}</span></div>
+      <dx-file-uploader [multiple]="kind() !== 'video'" [accept]="accept()" uploadMode="instantly" [uploadFile]="uploadFile" [maxFileSize]="maxSize()"
+                        [allowedFileExtensions]="accept().split(',')" selectButtonText="Choose files" labelText="" [showFileList]="true"
+                        invalidFileExtensionMessage="This file type is not allowed" invalidMaxFileSizeMessage="File is too large" />
+    </div>
+    @if (kind() === 'video' || kind() === 'images') {
+      <div class="up__url">
+        <dx-text-box [placeholder]="kind() === 'video' ? 'Or paste a video link (https://…)' : 'Or add an image by URL (https://…)'" [value]="urlInput()" (onValueChanged)="urlInput.set($event.value ?? '')" />
+        <button type="button" class="btn btn--outline btn--sm" [disabled]="busy() || !urlInput()" (click)="addUrl()"><app-icon name="plus" [size]="14" /> Add link</button>
+      </div>
+    }
+  </div>
+}
+
+@switch (kind()) {
+  @case ('images') {
+    @if (images().length) {
+      <dx-sortable class="gallery-grid" itemOrientation="horizontal" dragDirection="both" [allowReordering]="!readonly()" (onReorder)="onReorder($event)" handle=".tile__drag">
+        @for (m of images(); track m.id) {
+          <div class="tile" [class.is-cover]="m.isCover">
+            <img [src]="img(m.url)" [alt]="m.caption || 'Property photo'" appImgFallback loading="lazy" />
+            @if (m.isCover) { <span class="badge badge--solid-blue tile__cover">Cover</span> }
+            @if (!readonly()) {
+              <span class="tile__drag" title="Drag to reorder"><app-icon name="drag" [size]="16" /></span>
+              <div class="tile__bar">
+                <input class="tile__caption" [ngModel]="m.caption" #cap (blur)="saveCaption(m, cap.value)" (keydown.enter)="cap.blur()" placeholder="Add caption" aria-label="Caption" />
+                @if (!m.isCover) { <button type="button" class="icon-btn icon-btn--sm" title="Set as cover" (click)="setCover(m)"><app-icon name="star" [size]="14" /></button> }
+                <button type="button" class="icon-btn icon-btn--sm" title="Delete" (click)="remove(m)"><app-icon name="trash" [size]="14" /></button>
+              </div>
+            } @else if (m.caption) { <div class="tile__ro">{{ m.caption }}</div> }
+          </div>
+        }
+      </dx-sortable>
+    } @else { <app-empty-state [compact]="true" icon="image" title="No photos yet" message="Listings with 5+ good photos get significantly more enquiries." /> }
+  }
+  @case ('video') {
+    @for (m of videos(); track m.id) {
+      <div class="file-row">
+        <span class="file-row__ic file-row__ic--video"><app-icon name="video" [size]="18" /></span>
+        <div class="flex1"><div class="fw-600 text-sm truncate">{{ m.caption || 'Video tour' }}</div><a class="text-xs" [href]="img(m.url)" target="_blank" rel="noopener">Open video</a></div>
+        @if (!readonly()) { <button type="button" class="icon-btn icon-btn--sm" title="Delete" (click)="remove(m)"><app-icon name="trash" [size]="14" /></button> }
+      </div>
+    } @empty { <app-empty-state [compact]="true" icon="video" title="No uploaded video" message="You can also set a YouTube link in the Basic Information section." /> }
+  }
+  @case ('floorplans') {
+    <div class="gallery-grid">
+      @for (m of plans(); track m.id) {
+        <div class="tile tile--plan">
+          @if (isPdf(m.url)) { <a class="tile__pdf" [href]="img(m.url)" target="_blank" rel="noopener"><app-icon name="file-text" [size]="28" /> PDF floor plan</a> }
+          @else { <img [src]="img(m.url, 600)" [alt]="m.caption || 'Floor plan'" appImgFallback /> }
+          @if (!readonly()) {
+            <div class="tile__bar">
+              <input class="tile__caption" [ngModel]="m.caption" #cap2 (blur)="saveCaption(m, cap2.value)" placeholder="Caption, e.g. 2 BHK – Tower A" aria-label="Caption" />
+              <button type="button" class="icon-btn icon-btn--sm" title="Delete" (click)="remove(m)"><app-icon name="trash" [size]="14" /></button>
+            </div>
+          } @else { <div class="tile__ro">{{ m.caption }}</div> }
+        </div>
+      } @empty { <app-empty-state [compact]="true" icon="layers" title="No floor plans" /> }
+    </div>
+  }
+  @case ('documents') {
+    @for (d of documents(); track d.id) {
+      <div class="file-row">
+        <span class="file-row__ic"><app-icon name="file-text" [size]="18" /></span>
+        <div class="flex1">
+          <div class="fw-600 text-sm truncate">{{ d.title }}</div>
+          <div class="muted text-xs">{{ docLabels[d.documentType] }} · {{ size(d.sizeBytes) }} · {{ d.createdDate | date: 'dd MMM yyyy' }}@if (d.uploadedBy) { · {{ d.uploadedBy }} }</div>
+        </div>
+        <span class="badge badge--pill" [class.badge--green]="d.isPublic" [class.badge--gray]="!d.isPublic"><app-icon [name]="d.isPublic ? 'globe' : 'lock'" [size]="11" /> {{ d.isPublic ? 'Public' : 'Private' }}</span>
+        <button type="button" class="icon-btn icon-btn--sm" title="Download" (click)="download(d)"><app-icon name="download" [size]="14" /></button>
+        @if (!readonly()) {
+          <button type="button" class="icon-btn icon-btn--sm" [title]="d.isPublic ? 'Make private' : 'Show on website'" (click)="toggleDocVisibility(d)"><app-icon [name]="d.isPublic ? 'lock' : 'globe'" [size]="14" /></button>
+          <button type="button" class="icon-btn icon-btn--sm" title="Delete" (click)="removeDoc(d)"><app-icon name="trash" [size]="14" /></button>
+        }
+      </div>
+    } @empty { <app-empty-state [compact]="true" icon="file-text" title="No documents" message="Upload brochures, RERA certificates, approved plans or title documents." /> }
+  }
+}

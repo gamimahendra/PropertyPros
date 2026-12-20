@@ -1,0 +1,84 @@
+<div class="admin-page">
+  <app-page-header title="Reports & Analytics" subtitle="Inventory, pipeline, visits, follow-ups, agent performance and sales.">
+    <div class="no-print row" style="gap:8px">
+      <span class="demo-tag" title="Reports are aggregated by the API from SQL Server.">Live database data</span>
+      <button type="button" class="btn btn--outline btn--sm" (click)="print()" [disabled]="!result()"><app-icon name="printer" [size]="15" /> Print / PDF</button>
+      <button type="button" class="btn btn--outline btn--sm" (click)="csv()" [disabled]="!result()"><app-icon name="download" [size]="15" /> CSV (Excel)</button>
+    </div>
+  </app-page-header>
+
+  <div class="rp">
+    <nav class="rp__list no-print" aria-label="Reports">
+      @for (d of defs; track d.key) {
+        <button type="button" [class.is-active]="key() === d.key" [attr.aria-current]="key() === d.key ? 'page' : null" (click)="select(d.key)">
+          <span class="rp__ic"><app-icon [name]="d.icon" [size]="17" /></span>
+          <span><strong>{{ d.title }}</strong><small>{{ d.description }}</small></span>
+        </button>
+      }
+    </nav>
+
+    <div class="rp__main">
+      <div class="filter-bar no-print">
+        @if (current().usesDates) {
+          <div class="date-range">
+            <input class="input input--sm" type="date" aria-label="From" [value]="from()" [max]="to()" (change)="from.set(sel($event)); page.set(1)" />
+            <span class="muted">–</span>
+            <input class="input input--sm" type="date" aria-label="To" [value]="to()" [min]="from()" (change)="to.set(sel($event)); page.set(1)" />
+          </div>
+        }
+        @if (!auth.hasRole('Agent')) {
+          <select class="select select--sm" style="width:180px" aria-label="Agent" (change)="agentId.set(sel($event) ? +sel($event) : null); page.set(1)">
+            <option value="">All agents</option>@for (a of agents()?.agents ?? []; track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+          </select>
+        }
+        <div class="input-icon grow"><app-icon name="search" [size]="16" />
+          <input class="input input--sm" type="search" placeholder="Search in this report…" [value]="search()" (input)="search.set(sel($event)); page.set(1)" aria-label="Search report rows" /></div>
+      </div>
+
+      @if (state().status === 'error') {
+        <div class="panel"><app-error-state title="Could not run the report" /></div>
+      } @else if (!result()) {
+        <app-loading-state [height]="360" />
+      } @else {
+        @let r = result()!;
+        <div class="print-title"><h2>{{ companyName }} — {{ r.title }}</h2><span class="muted">{{ r.subtitle }}</span></div>
+        <p class="muted text-xs no-print" style="margin:-6px 0 12px">{{ r.subtitle }}</p>
+        <div class="rp__sum" [class.is-loading]="state().status === 'loading'">
+          @for (k of r.summary; track k.label) { <div class="panel stat-mini"><span class="v">{{ k.value }}</span><span class="l">{{ k.label }}</span></div> }
+        </div>
+        @if (trend(); as t) {
+          <div class="panel rp__chart no-print"><div class="panel__body"><app-column-chart [labels]="t.labels" [series]="t.series" [height]="240" caption="Monthly enquiries and conversions" /></div></div>
+        }
+        @if (chart(); as c) {
+          @if (c.data.length) { <div class="panel rp__chart no-print"><div class="panel__body"><app-bar-list [data]="c.data" [money]="c.money" [caption]="r.title" /></div></div> }
+        }
+        <div class="panel">
+          @if (!filtered().length) {
+            <app-empty-state icon="chart" title="No rows" [message]="search() ? 'Nothing matches your search.' : 'No data for the selected period.'" />
+          } @else {
+            <div class="scroll-x no-print">
+              <table class="table rp__table">
+                <thead><tr>
+                  @for (c of r.columns; track c.field) {
+                    <th [class.num]="c.dataType === 'number'"><app-sort-header [field]="c.field" [label]="c.caption" [sort]="sort()" (sortChange)="sort.set($event); page.set(1)" /></th>
+                  }
+                </tr></thead>
+                <tbody>
+                  @for (row of paged(); track $index) {
+                    <tr>@for (c of r.columns; track c.field) { <td [class.num]="c.dataType === 'number'">{{ fmt(c, row[c.field]) }}</td> }</tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <!-- Print / PDF shows every filtered row, not just the current page -->
+            <table class="table rp__table print-only">
+              <thead><tr>@for (c of r.columns; track c.field) { <th [class.num]="c.dataType === 'number'">{{ c.caption }}</th> }</tr></thead>
+              <tbody>@for (row of filtered(); track $index) { <tr>@for (c of r.columns; track c.field) { <td [class.num]="c.dataType === 'number'">{{ fmt(c, row[c.field]) }}</td> }</tr> }</tbody>
+            </table>
+            <div class="no-print"><app-table-footer [page]="page()" [pageSize]="pageSize()" [total]="filtered().length" [sizes]="[25, 50, 100]" (pageChange)="page.set($event)" (pageSizeChange)="pageSize.set($event); page.set(1)" /></div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,4 @@
+.dlg-intro { display: flex; gap: 12px; align-items: center; padding: 12px; background: var(--pp-ink-50); border-radius: 10px; margin-bottom: 16px; font-size: var(--pp-text-sm); }
+.dlg-section { font-size: var(--pp-text-xs); font-weight: 700; color: var(--pp-ink-500); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 10px; }
+.dlg-section:first-child { margin-top: 0; }
+.mb-2 { margin-bottom: 16px; }

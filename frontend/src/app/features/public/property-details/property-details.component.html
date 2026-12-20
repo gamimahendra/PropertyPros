@@ -1,0 +1,246 @@
+@switch (state().status) {
+  @case ('loading') {
+    <div class="container pd-loading">
+      <div class="skeleton" style="height:14px;width:260px;margin:24px 0"></div>
+      <div class="pd-top"><div class="skeleton" style="aspect-ratio:16/10;border-radius:16px"></div><div><app-loading-state variant="rows" [count]="6" /></div></div>
+    </div>
+  }
+  @case ('error') {
+    <div class="container" style="padding:48px 0">
+      <div class="card">
+        @if ($any(state()).notFound) {
+          <app-empty-state icon="home" title="This property is no longer available" message="It may have been sold, rented or removed by the owner. Explore similar homes instead.">
+            <a routerLink="/properties" [queryParams]="backParams()" class="btn btn--primary btn--sm">Back to Search</a>
+          </app-empty-state>
+        } @else {
+          <app-error-state title="Could not load this property" (retry)="retry.set(retry() + 1)" />
+        }
+      </div>
+    </div>
+  }
+  @case ('ready') {
+    @if (property(); as p) {
+      <div class="container">
+        <div class="pd-crumbrow">
+        <a class="pd-back" routerLink="/properties" [queryParams]="backParams()"><app-icon name="arrow-left" [size]="15" /> Back to search results</a>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a routerLink="/">Home</a><app-icon name="chevron-right" [size]="12" />
+          <a routerLink="/properties">Properties</a><app-icon name="chevron-right" [size]="12" />
+          <a [routerLink]="['/properties']" [queryParams]="{ localityIds: p.localityId }">{{ p.locality }}</a><app-icon name="chevron-right" [size]="12" />
+          <span>{{ p.title }}</span>
+        </nav>
+        </div>
+
+        <!-- ───────── Top: gallery + summary ───────── -->
+        <div class="pd-top">
+          <div class="pd-gallery">
+            <app-property-gallery [images]="images()" [title]="p.title" [hasVideo]="!!(videoEmbed() || videoFile())" (videoClick)="playVideo()">
+              <div galleryOverlay>
+                @if (badge(); as b) { <span class="badge badge--lg pd-badge" [class]="b.cls">{{ b.text }}</span> }
+                <button type="button" class="icon-btn pd-fav" [class.is-active]="isFav()" (click)="toggleFav()" [attr.aria-label]="isFav() ? 'Remove from favourites' : 'Save'">
+                  <app-icon [name]="isFav() ? 'heart-filled' : 'heart'" [size]="18" />
+                </button>
+              </div>
+            </app-property-gallery>
+          </div>
+
+          <aside class="pd-summary">
+            <div class="pd-title-row">
+              <div>
+                <h1>{{ p.title }}</h1>
+                <p class="pd-loc"><app-icon name="map-pin" [size]="15" /> {{ p.address }}, {{ p.locality }}, {{ p.city }}</p>
+                <p class="pd-ref">Ref. <strong>{{ p.propertyCode }}</strong> · Listed {{ (p.publishedDate ?? p.createdDate) | date: 'dd MMM yyyy' }}</p>
+              </div>
+              <div class="pd-icons">
+                <button type="button" class="icon-btn" [class.is-active]="isFav()" (click)="toggleFav()" aria-label="Save"><app-icon [name]="isFav() ? 'heart-filled' : 'heart'" [size]="17" /></button>
+                <button type="button" class="icon-btn" (click)="share()" aria-label="Share"><app-icon name="share" [size]="17" /></button>
+                <button type="button" class="icon-btn" [class.pd-cmp-on]="inCompare()" (click)="toggleCompare()" aria-label="Compare" title="Add to compare"><app-icon name="compare" [size]="17" /></button>
+              </div>
+            </div>
+
+            <div class="pd-price-row">
+              <div>
+                <div class="pd-price">{{ price() }}</div>
+                @if (pricePerSqft()) { <div class="muted text-sm">{{ pricePerSqft() }}</div> }
+              </div>
+              <div class="pd-tags">
+                @if (p.isVerified) { <span class="badge badge--green badge--lg"><app-icon name="verified" [size]="13" /> Verified</span> }
+                @if (p.status !== 'Available') { <span class="badge badge--lg" [class.badge--orange]="p.status === 'UnderOffer'" [class.badge--red]="p.status !== 'UnderOffer'">{{ statusLabels[p.status] }}</span> }
+                @if (p.priceNegotiable) { <span class="badge badge--blue badge--lg">Negotiable</span> }
+              </div>
+            </div>
+
+            <ul class="pd-facts">
+              @for (f of facts(); track f.label) {
+                <li><app-icon [name]="f.icon" [size]="20" /><strong>{{ f.value }}</strong><span>{{ f.label }}</span></li>
+              }
+            </ul>
+
+            <div class="pd-actions">
+              <a class="btn btn--accent btn--lg" [href]="tel()"><app-icon name="phone" [size]="17" /> Call Agent</a>
+              <a class="btn btn--whatsapp btn--lg" [href]="whatsapp()" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="17" /> WhatsApp</a>
+              <button type="button" class="btn btn--primary btn--lg" (click)="dialog.open('visit', p)" [disabled]="!canVisit()"><app-icon name="calendar" [size]="17" /> Schedule Visit</button>
+            </div>
+
+            @if (p.agent; as a) {
+              <div class="card card--pad pd-agent"><app-agent-card [agent]="a" layout="row" [context]="p.title + ' (' + p.propertyCode + ')'" /></div>
+            }
+          </aside>
+        </div>
+
+        <!-- ───────── Tabs ───────── -->
+        <div class="pd-tabs-wrap">
+          <nav class="pill-tabs pd-tabs" aria-label="Property sections">
+            @for (s of sections; track s.id) {
+              <button type="button" [class.is-active]="activeSection() === s.id" (click)="goTo(s.id)">
+                {{ s.label }}
+                @if (s.id === 'enquiries' && p.enquiryCount) { <span class="count">{{ p.enquiryCount }}</span> }
+              </button>
+            }
+          </nav>
+        </div>
+
+        <div class="pd-body">
+          <div class="pd-main">
+            <!-- Overview -->
+            <section id="sec-overview" class="card card--pad pd-sec">
+              <h2>Overview</h2>
+              <div class="pd-overview">
+                <div>
+                  <h3>Property Details</h3>
+                  <dl class="kv">
+                    @for (d of details(); track d.label) { <dt>{{ d.label }}</dt><dd>{{ d.value }}</dd> }
+                  </dl>
+                </div>
+                <div>
+                  <h3>Description</h3>
+                  <p class="pd-desc">{{ p.description }}</p>
+                  @if (highlights().length) {
+                    <h3 class="mt-2">Key Features</h3>
+                    <div class="pd-keys">@for (h of highlights(); track h) { <span class="chip chip--amenity"><app-icon name="check" [size]="13" /> {{ h }}</span> }</div>
+                  }
+                </div>
+              </div>
+            </section>
+
+            <!-- Amenities -->
+            <section id="sec-amenities" class="card card--pad pd-sec">
+              <h2>Amenities</h2>
+              @if (p.amenities.length) {
+                <div class="pd-amen">
+                  @for (a of p.amenities; track a.id) {
+                    <div class="pd-amen__item"><span><app-icon [name]="a.icon" [size]="18" /></span>{{ a.name }}</div>
+                  }
+                </div>
+              } @else {
+                <app-empty-state [compact]="true" icon="sparkles" title="Amenities not listed" message="Ask the agent for the complete amenity list." />
+              }
+            </section>
+
+            <!-- Location -->
+            <section id="sec-location" class="card card--pad pd-sec">
+              <div class="row-between"><h2>Location</h2><span class="muted text-sm"><app-icon name="map-pin" [size]="14" /> {{ p.address }}</span></div>
+              <div class="pd-map"><app-map-view [homeMarker]="homePoint()" [pois]="nearby()" [zoom]="14" [fitToMarkers]="false" height="360px" /></div>
+              <div class="pd-nearby-filter">
+                <button type="button" class="chip" [class.is-active]="!nearbyFilter()" (click)="nearbyFilter.set(null)">All</button>
+                @for (c of nearbyCats; track c) {
+                  <button type="button" class="chip" [class.is-active]="nearbyFilter() === c" (click)="nearbyFilter.set(c)">{{ nearbyLabels[c] }}</button>
+                }
+              </div>
+              <div class="pd-nearby">
+                @for (n of nearby(); track n.id) {
+                  <div class="pd-nearby__item">
+                    <span class="pd-poi" [class]="'pd-poi--' + n.category"><app-icon [name]="n.category === 'School' ? 'school' : n.category === 'Hospital' ? 'hospital' : n.category === 'Metro' ? 'metro' : 'mall'" [size]="16" /></span>
+                    <div class="flex1"><div class="fw-600 text-sm">{{ n.name }}</div><div class="muted text-xs">{{ nearbyLabels[n.category] }}</div></div>
+                    <strong class="text-sm">{{ n.distanceKm }} km</strong>
+                  </div>
+                } @empty {
+                  <p class="muted text-sm">No nearby places recorded within 5 km.</p>
+                }
+              </div>
+            </section>
+
+            <!-- Floor plan -->
+            <section id="sec-floor-plan" class="card card--pad pd-sec">
+              <h2>Floor Plan</h2>
+              @for (f of floorPlans(); track f.id) {
+                <figure class="pd-plan">
+                  <img [src]="img(f.url, 1400)" [alt]="f.caption || 'Floor plan'" loading="lazy" appImgFallback />
+                  <figcaption>{{ f.caption }}</figcaption>
+                </figure>
+              } @empty {
+                <app-empty-state [compact]="true" icon="layers" title="Floor plan coming soon" message="Request the floor plan and we'll share it on WhatsApp.">
+                  <a class="btn btn--whatsapp btn--sm" [href]="whatsapp()" target="_blank" rel="noopener">Request on WhatsApp</a>
+                </app-empty-state>
+              }
+            </section>
+
+            <!-- Video -->
+            <section id="sec-video" class="card card--pad pd-sec">
+              <h2>Video Tour</h2>
+              @if (videoEmbed(); as v) {
+                @if (showVideo()) {
+                  <div class="pd-video"><iframe [src]="v" title="Property video tour" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+                } @else {
+                  <button type="button" class="pd-video pd-video--poster" (click)="showVideo.set(true)" [style.background-image]="'url(' + img(images()[0]?.url ?? '', 1200) + ')'">
+                    <span><app-icon name="play" [size]="30" /></span>
+                  </button>
+                }
+              } @else if (videoFile(); as vf) {
+                <video class="pd-video" [src]="vf" controls preload="metadata"></video>
+              } @else {
+                <app-empty-state [compact]="true" icon="video" title="Video tour not available yet" message="Book a live video walkthrough with the agent at a time that suits you.">
+                  <button type="button" class="btn btn--outline btn--sm" (click)="dialog.open('callback', p)">Request Video Call</button>
+                </app-empty-state>
+              }
+            </section>
+
+            <!-- Enquiries -->
+            <section id="sec-enquiries" class="card card--pad pd-sec pd-enq">
+              <div>
+                <h2>Interested in this property?</h2>
+                <p class="muted">
+                  @if (p.enquiryCount) { <strong class="pd-enq__count">{{ p.enquiryCount }} {{ p.enquiryCount === 1 ? 'person has' : 'people have' }}</strong> enquired about this property. }
+                  Send an enquiry and the agent will respond within 30 minutes during business hours.
+                </p>
+              </div>
+              <app-property-enquiry [property]="p" />
+            </section>
+          </div>
+
+          <aside class="pd-side">
+            <div class="card card--pad"><app-emi-calculator [propertyPrice]="p.purpose === 'Sale' ? p.price : 5000000" [compact]="true" (talkToAgent)="dialog.open('callback', p)" /></div>
+            <div class="card card--pad pd-help">
+              <h3>Need help deciding?</h3>
+              <p class="muted text-sm">Compare this home with up to two others, or let the Smart Finder shortlist alternatives.</p>
+              <button type="button" class="btn btn--outline btn--block btn--sm" (click)="toggleCompare()"><app-icon name="compare" [size]="15" /> {{ inCompare() ? 'Remove from Compare' : 'Add to Compare' }}</button>
+              <a routerLink="/property-finder" class="btn btn--soft btn--block btn--sm mt-1"><app-icon name="sparkles" [size]="15" /> Smart Property Finder</a>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Similar -->
+        <section class="pd-similar">
+          <div class="section-title"><div><h2>Similar Properties</h2><p>Homes like this one in and around {{ p.locality }}.</p></div>
+            <a routerLink="/properties" [queryParams]="{ localityIds: p.localityId, purpose: p.purpose }" class="link-btn">View All <app-icon name="arrow-right" [size]="15" /></a></div>
+          @if (similar(); as list) {
+            @if (list.length) {
+              <div class="pd-similar__grid">@for (s of list; track s.id) { <app-property-card [property]="s" /> }</div>
+            } @else {
+              <p class="muted">No similar listings right now.</p>
+            }
+          } @else {
+            <app-loading-state variant="cards" [count]="4" />
+          }
+        </section>
+      </div>
+
+      <!-- Mobile sticky action bar -->
+      <div class="pd-sticky">
+        <a class="btn btn--accent" [href]="tel()"><app-icon name="phone" [size]="16" /> Call</a>
+        <a class="btn btn--whatsapp" [href]="whatsapp()" target="_blank" rel="noopener"><app-icon name="whatsapp" [size]="16" /> WhatsApp</a>
+        <button type="button" class="btn btn--primary" (click)="dialog.open('visit', p)" [disabled]="!canVisit()"><app-icon name="calendar" [size]="16" /> Visit</button>
+      </div>
+    }
+  }
+}
