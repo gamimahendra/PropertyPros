@@ -37,6 +37,8 @@ public class AppException : Exception
 public sealed class NotFoundException : AppException
 {
     public NotFoundException(string entity, object key) : base($"{entity} '{key}' was not found.") { }
+    /// <summary>Not-found with a ready-made, user-facing message.</summary>
+    public NotFoundException(string message) : base(message) { }
 }
 
 public sealed class ForbiddenException : AppException

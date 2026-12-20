@@ -369,6 +369,20 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
         foreach (var l in await Leads().Where(l => l.Status == LeadStatus.New && l.CreatedDate > since).OrderByDescending(l => l.CreatedDate).Take(6).Select(Projections.LeadItem).ToListAsync(ct))
             list.Add(new($"lead-{l.Id}", "green", "user-plus", l.AssignedAgentId.HasValue ? "New lead" : "New lead · unassigned",
                 $"{l.CustomerName} · {l.PropertyTitle ?? l.Requirement ?? l.Source.Label()}", l.CreatedDate, $"/admin/leads/{l.Id}"));
+
+        // QR visitor entry: new self-registrations still waiting for staff, and overdue visitor follow-ups.
+        var visits = db.VisitorVisits.AsNoTracking().Where(v => v.Visitor != null && v.Property != null);
+        if (AgentScope is { } me) visits = visits.Where(v => v.AssignedAgentId == me || v.Property!.AgentId == me);
+        var recent = now.AddHours(-24);
+        foreach (var v in await visits.Where(v => v.EntrySource == "QR" && v.Status == VisitorStatuses.Registered && v.VisitedAt > recent)
+                     .OrderByDescending(v => v.VisitedAt).Take(8)
+                     .Select(v => new { v.Id, v.VisitedAt, Name = v.Visitor!.FullName, Property = v.Property!.Title, Agent = v.AssignedAgentId }).ToListAsync(ct))
+            list.Add(new($"visitor-{v.Id}", "teal", "user-plus", v.Agent.HasValue ? "New QR visitor" : "New QR visitor · unassigned",
+                $"{v.Name} · {v.Property}", v.VisitedAt, "/admin/visitors", new() { ["visit"] = v.Id.ToString() }));
+        foreach (var f in await visits.SelectMany(v => v.FollowUps).Where(f => f.Status == "Pending" && f.DueDate < now).OrderBy(f => f.DueDate).Take(6)
+                     .Select(f => new { f.Id, f.VisitId, f.DueDate, Name = f.Visit!.Visitor!.FullName, f.FollowUpType }).ToListAsync(ct))
+            list.Add(new($"visitor-fu-{f.Id}-{f.DueDate:yyyyMMddHHmm}", "red", "alert", "Visitor follow-up overdue", $"{f.FollowUpType} {f.Name}", f.DueDate,
+                "/admin/visitors", new() { ["visit"] = f.VisitId.ToString() }));
         return list;
     }
 }

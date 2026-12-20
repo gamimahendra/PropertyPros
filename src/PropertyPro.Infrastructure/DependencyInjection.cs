@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<PublicFormService>();
         services.AddScoped<SettingsService>();
         services.AddScoped<FavoriteService>();
+        services.AddScoped<VisitorService>();
         return services;
     }
 

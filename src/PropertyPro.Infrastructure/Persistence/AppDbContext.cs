@@ -26,6 +26,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PropertyFavorite> PropertyFavorites => Set<PropertyFavorite>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<PropertyVisitorQrCode> VisitorQrCodes => Set<PropertyVisitorQrCode>();
+    public DbSet<PropertyVisitor> Visitors => Set<PropertyVisitor>();
+    public DbSet<VisitorVisit> VisitorVisits => Set<VisitorVisit>();
+    public DbSet<VisitorStatusChange> VisitorStatusHistory => Set<VisitorStatusChange>();
+    public DbSet<VisitorFollowUp> VisitorFollowUps => Set<VisitorFollowUp>();
 
     /// <summary>Primary-key column names in SQL Server (Database/PropertyPro_CreateTables.sql).</summary>
     private static readonly Dictionary<Type, string> KeyColumns = new()
@@ -34,7 +39,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         [typeof(Amenity)] = "AmenityId", [typeof(Locality)] = "LocalityId", [typeof(NearbyPlace)] = "NearbyPlaceId",
         [typeof(Agent)] = "AgentId", [typeof(Customer)] = "CustomerId", [typeof(Lead)] = "LeadId", [typeof(LeadActivity)] = "LeadActivityId",
         [typeof(SiteVisit)] = "SiteVisitId", [typeof(FollowUp)] = "FollowUpId", [typeof(Deal)] = "DealId",
-        [typeof(User)] = "UserId", [typeof(Role)] = "RoleId"
+        [typeof(User)] = "UserId", [typeof(Role)] = "RoleId",
+        [typeof(PropertyVisitorQrCode)] = "QrCodeId", [typeof(PropertyVisitor)] = "VisitorId", [typeof(VisitorVisit)] = "VisitId",
+        [typeof(VisitorStatusChange)] = "StatusHistoryId", [typeof(VisitorFollowUp)] = "VisitorFollowUpId"
     };
 
     /// <summary>Enums are stored as readable text (e.g. 'Available', 'SiteVisit') and validated by CHECK constraints in SQL.</summary>

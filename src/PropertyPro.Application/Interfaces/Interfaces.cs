@@ -25,6 +25,11 @@ public interface IAppDbContext
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<PropertyFavorite> PropertyFavorites { get; }
     DbSet<AppSetting> AppSettings { get; }
+    DbSet<PropertyVisitorQrCode> VisitorQrCodes { get; }
+    DbSet<PropertyVisitor> Visitors { get; }
+    DbSet<VisitorVisit> VisitorVisits { get; }
+    DbSet<VisitorStatusChange> VisitorStatusHistory { get; }
+    DbSet<VisitorFollowUp> VisitorFollowUps { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
