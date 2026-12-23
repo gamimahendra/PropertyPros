@@ -11,8 +11,19 @@ namespace PropertyPro.Application.Services;
 /// Turns website submissions (enquiry, schedule visit, list your property, contact) into CRM records:
 /// a de-duplicated customer + a lead (+ a tentative site visit and a follow-up) assigned to the listing agent.
 /// </summary>
-public class PublicFormService(IAppDbContext db, IAuditService audit)
+public class PublicFormService(IAppDbContext db, IAuditService audit, ITenantContext tenant, ISubscriptionAccess access)
 {
+    /// <summary>
+    /// Website forms land in the CRM of the organization that owns the listing (only listings that are publicly visible
+    /// can be found), or in the PropertyPro internal office's CRM when no listing is involved.
+    /// </summary>
+    private async Task<IDisposable> ScopeAsync(int? organizationId, CancellationToken ct)
+    {
+        var internalId = await access.InternalOrganizationIdAsync(ct);
+        var id = organizationId ?? internalId;
+        return tenant.Use(id, id == internalId);
+    }
+
     public async Task<PublicSubmitResult> EnquiryAsync(EnquiryRequest r, CancellationToken ct)
     {
         RejectBots(r.Website);
@@ -22,6 +33,7 @@ public class PublicFormService(IAppDbContext db, IAuditService audit)
         if (r.PropertyId.HasValue)
             property = await db.Properties.Include(p => p.Locality).FirstOrDefaultAsync(p => p.Id == r.PropertyId && (p.Status == PropertyStatus.Available || p.Status == PropertyStatus.UnderOffer), ct)
                        ?? throw new ValidationException("propertyId", "This property is no longer available.");
+        using var scope = await ScopeAsync(property?.OrganizationId, ct);
         var customer = await UpsertCustomerAsync(r.Name, r.Phone, r.Email, r.Purpose == PropertyPurpose.Rent || property?.Purpose == PropertyPurpose.Rent ? CustomerType.Tenant : CustomerType.Buyer, r.Source, property?.AgentId, ct);
         if (string.IsNullOrWhiteSpace(customer.Requirement) && property is null && !string.IsNullOrWhiteSpace(r.Message))
             customer.Requirement = r.Message.Trim();
@@ -42,6 +54,7 @@ public class PublicFormService(IAppDbContext db, IAuditService audit)
         Guard.Against(r.PreferredDate > DateTime.UtcNow.AddDays(60), "preferredDate", "Visits can be scheduled up to 60 days ahead.");
         var property = await db.Properties.Include(p => p.Locality).FirstOrDefaultAsync(p => p.Id == r.PropertyId && (p.Status == PropertyStatus.Available || p.Status == PropertyStatus.UnderOffer), ct)
                        ?? throw new ValidationException("propertyId", "This property is no longer available.");
+        using var scope = await ScopeAsync(property.OrganizationId, ct);
         var customer = await UpsertCustomerAsync(r.Name, r.Phone, r.Email, property.Purpose == PropertyPurpose.Rent ? CustomerType.Tenant : CustomerType.Buyer, LeadSource.Website, property.AgentId, ct);
         var lead = await CreateLeadAsync(customer, property, LeadSource.Website, $"Site visit request · {property.Title}", r.Message,
             property.Purpose, property.PropertyType, property.Bhk, null, property.Price, property.Locality?.Name, LeadPriority.Hot, ct);
@@ -61,6 +74,7 @@ public class PublicFormService(IAppDbContext db, IAuditService audit)
     public async Task<PublicSubmitResult> ListPropertyAsync(ListPropertyRequest r, CancellationToken ct)
     {
         RejectBots(r.Website);
+        using var scope = await ScopeAsync(null, ct);
         var customer = await UpsertCustomerAsync(r.Name, r.Phone, r.Email, r.Purpose == PropertyPurpose.Rent ? CustomerType.Landlord : CustomerType.Seller, LeadSource.Website, null, ct);
         var requirement = $"Wants to {(r.Purpose == PropertyPurpose.Rent ? "rent out" : "sell")} {(r.Bhk.HasValue ? r.Bhk + " BHK " : "")}{r.PropertyType} in {r.Location}" +
                           (r.AreaSqFt.HasValue ? $", {r.AreaSqFt} sq.ft" : "") + (r.ExpectedPrice.HasValue ? $", expecting {PriceFormatter.Format(r.ExpectedPrice.Value)}" : "");
@@ -73,6 +87,7 @@ public class PublicFormService(IAppDbContext db, IAuditService audit)
     public async Task<PublicSubmitResult> ContactAsync(ContactRequest r, CancellationToken ct)
     {
         RejectBots(r.Website);
+        using var scope = await ScopeAsync(null, ct);
         var customer = await UpsertCustomerAsync(r.Name, r.Phone, r.Email, CustomerType.Buyer, LeadSource.Website, null, ct);
         var lead = await CreateLeadAsync(customer, null, LeadSource.Website, r.Subject.Trim(), r.Message, null, null, null, null, null, null, LeadPriority.Medium, ct);
         return new PublicSubmitResult(lead.LeadCode, "Thanks for reaching out. We'll get back to you within one business day.");

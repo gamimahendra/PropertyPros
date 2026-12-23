@@ -3,8 +3,11 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Domain.Entities;
 
-public class Property : SoftDeleteEntity
+public class Property : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
+    public Organization? Organization { get; set; }
     public string PropertyCode { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
@@ -39,6 +42,22 @@ public class Property : SoftDeleteEntity
     public string? ProjectName { get; set; }
     public string? DeveloperName { get; set; }
     public string? ReraNumber { get; set; }
+
+    // Flat inventory (Database/Inventory/01-install.sql). All optional: ordinary listings leave them empty.
+    public int? ProjectId { get; set; }
+    public Project? Project { get; set; }
+    public int? BuildingId { get; set; }
+    public Building? Building { get; set; }
+    public string? Wing { get; set; }
+    /// <summary>Flat / shop / office number as printed, e.g. "A-501" or "501".</summary>
+    public string? UnitNumber { get; set; }
+    public int? SuperBuiltUpAreaSqFt { get; set; }
+    public decimal? AdditionalCharges { get; set; }
+    public decimal? DiscountAmount { get; set; }
+    /// <summary>Held back from sale (management quota, legal hold…). Shown grey on the inventory grid.</summary>
+    public bool IsBlocked { get; set; }
+    public string? BlockReason { get; set; }
+    public string? InventoryRemarks { get; set; }
 
     public int LocalityId { get; set; }
     public Locality? Locality { get; set; }

@@ -1,0 +1,33 @@
+# Render Blueprint: free TEST deployment of the API (Render: "Do not use free instances for production applications").
+# Free plan only: no disk, no database, no paid service. Values marked sync: false are typed in the Render dashboard.
+services:
+  - type: web
+    name: propertypro-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feature/postgresql-migration
+    autoDeploy: false
+    healthCheckPath: /health
+    envVars:
+      - key: ConnectionStrings__DefaultConnection   # Neon, direct (non-pooler) host, propertypro_app role
+        sync: false
+      - key: Jwt__Key
+        generateValue: true
+      - key: Site__PublicUrl                        # https://<project>.pages.dev
+        sync: false
+      - key: PropertyNotifications__PublicUrl       # same as Site__PublicUrl
+        sync: false
+      - key: Cors__Origins__0                       # same as Site__PublicUrl
+        sync: false
+      - key: FileStorage__Provider                  # the free disk is wiped on every restart
+        value: Database
+      - key: FileStorage__MaxTotalMegabytes         # Neon Free holds 1 GB in total
+        value: "500"
+      - key: Background__IntervalMinutes            # lets the free database sleep between checks
+        value: "60"
+      - key: Proxy__TrustPlatformProxy
+        value: "true"
+      - key: Proxy__ClientIpHeader
+        value: CF-Connecting-IP
+      # Smtp__* is left out on purpose: Render Free blocks SMTP, and a test site must not e-mail real people.

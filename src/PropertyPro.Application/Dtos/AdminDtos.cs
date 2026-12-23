@@ -18,7 +18,12 @@ public record UpdateProfileRequest(
     [Required, StringLength(120, MinimumLength = 2)] string FullName,
     [RegularExpression(@"^\+?[0-9 \-]{10,15}$", ErrorMessage = "Enter a valid phone number.")] string? Phone);
 
-public record CurrentUserDto(int Id, string FullName, string Email, string Role, int? AgentId, string? Phone);
+public record CurrentUserDto(int Id, string FullName, string Email, string Role, int? AgentId, string? Phone,
+    OrganizationSummaryDto? Organization = null, bool IsSuperAdmin = false, bool MustChangePassword = false);
+
+/// <summary>The signed-in user's organization and subscription state (computed on the server).</summary>
+public record OrganizationSummaryDto(int Id, string Name, string OrganizationType, bool IsInternal, string Status, string State,
+    string? PlanName, DateOnly? StartDate, DateOnly? EndDate, int? RemainingDays, IReadOnlyList<string> Features);
 
 public record LoginResponse(string Token, DateTime ExpiresAt, CurrentUserDto User);
 

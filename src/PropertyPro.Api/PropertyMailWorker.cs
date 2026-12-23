@@ -4,15 +4,41 @@ using PropertyPro.Infrastructure.Persistence;
 
 namespace PropertyPro.Api;
 
-public sealed class PropertyMailWorker(IServiceScopeFactory scopes, MailSender mail, ILogger<PropertyMailWorker> logger) : BackgroundService
+/// <summary>
+/// How often the background workers query the database when idle (Background:IntervalMinutes, default 5). Hosts whose
+/// free database sleeps when unused and bills by active time set a longer interval, so idle checks do not keep it awake.
+/// </summary>
+public static class BackgroundInterval
 {
+    public static TimeSpan From(IConfiguration config) =>
+        TimeSpan.FromMinutes(Math.Clamp(config.GetValue("Background:IntervalMinutes", 5), 1, 24 * 60));
+}
+
+/// <summary>Wakes the mail worker as soon as an e-mail is queued (after the queuing transaction commits).</summary>
+public sealed class MailWakeup
+{
+    private readonly SemaphoreSlim _signal = new(0, 1);
+    public void Signal() { try { _signal.Release(); } catch (SemaphoreFullException) { /* already signalled */ } }
+    public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => _signal.WaitAsync(timeout, ct);
+}
+
+/// <summary>
+/// Sends queued e-mails. Wakes immediately when one is queued; otherwise checks every 5 minutes, or every
+/// Background:IntervalMinutes (retries that became due,
+/// rows queued by another instance), instead of querying the database every minute while idle.
+/// </summary>
+public sealed class PropertyMailWorker(IServiceScopeFactory scopes, MailSender mail, MailWakeup wakeup, IConfiguration config, ILogger<PropertyMailWorker> logger) : BackgroundService
+{
+    private readonly TimeSpan _idlePoll = BackgroundInterval.From(config);
+
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
             await DrainAsync<PropertyEmail>(stop);
             await DrainAsync<LeadEmail>(stop);
-            await Task.Delay(TimeSpan.FromMinutes(1), stop);
+            try { await wakeup.WaitAsync(_idlePoll, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
         }
     }
 

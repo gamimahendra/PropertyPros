@@ -16,7 +16,7 @@ public record LeadMessage(Guid RequestId, [Required, StringLength(4000)] string 
 [ApiController]
 [Authorize(Policy = Policies.Staff)]
 [Route("api/leads/{id:int}/emails")]
-public sealed class LeadEmailsController(LeadService leads, AppDbContext db, IConfiguration config, ICurrentUser user) : ControllerBase
+public sealed class LeadEmailsController(LeadService leads, AppDbContext db, IConfiguration config, ICurrentUser user, MailWakeup wakeup) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> History(int id, CancellationToken ct)
@@ -64,6 +64,7 @@ public sealed class LeadEmailsController(LeadService leads, AppDbContext db, ICo
             }
             await leads.AddNoteAsync(id, new("Follow-up email queued for customer and admin.", PropertyPro.Domain.Enums.LeadActivityType.Note), ct);
             await tx.CommitAsync(ct);
+            wakeup.Signal();
             return Accepted();
         });
     }

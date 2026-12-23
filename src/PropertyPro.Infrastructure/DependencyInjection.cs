@@ -19,7 +19,7 @@ public static class DependencyInjection
                                ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlServer(connectionString, sql =>
+            options.UseNpgsql(connectionString, sql =>
             {
                 sql.EnableRetryOnFailure(3);
                 sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
@@ -36,7 +36,12 @@ public static class DependencyInjection
 
         services.AddSingleton<ITokenService, TokenService>();
         services.AddSingleton<IPasswordService, PasswordService>();
-        services.AddSingleton<IFileStorage, LocalFileStorage>();
+        switch (configuration["FileStorage:Provider"]?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "local": services.AddSingleton<IFileStorage, LocalFileStorage>(); break;
+            case "database": services.AddSingleton<IFileStorage, DatabaseFileStorage>(); break;
+            case var other: throw new InvalidOperationException($"FileStorage:Provider '{other}' is not supported (use Local or Database).");
+        }
         services.AddScoped<IAuditService, AuditService>();
         services.AddMemoryCache();
         services.AddScoped<ISessionGuard, SessionGuard>();
@@ -60,11 +65,21 @@ public static class DependencyInjection
         services.AddScoped<SettingsService>();
         services.AddScoped<FavoriteService>();
         services.AddScoped<VisitorService>();
+        services.AddScoped<BookingService>();
+        services.AddScoped<InventoryService>();
+        services.AddScoped<CustomerDocumentService>();
+        services.AddScoped<Customer360Service>();
+        services.AddSingleton<IClock, AppClock>();
+        services.AddScoped<ISubscriptionAccess, SubscriptionAccess>();
+        services.AddScoped<PlatformService>();
+        services.AddScoped<MySubscriptionService>();
+        services.AddScoped<SubscriptionLimits>();
+        services.AddScoped<BusinessRegistrationService>();
         return services;
     }
 
     /// <summary>
-    /// The schema is created by the SQL scripts in /Database (PropertyPro_CompleteSetup.sql) — the API never creates,
+    /// The schema is created by the SQL scripts in /Database/PostgreSQL (01-install.sql) — the API never creates,
     /// drops or migrates tables. On start-up it only checks the connection, ensures the roles exist and (once) creates the first
     /// administrator from configuration.
     /// </summary>
@@ -78,7 +93,7 @@ public static class DependencyInjection
         catch (Exception ex)
         {
             // Keep the API running so /health and the error messages are visible; requests will fail until the database is fixed.
-            logger.LogError(ex, "Database start-up check failed. Is SQL Server running and is ConnectionStrings:DefaultConnection correct?");
+            logger.LogError(ex, "Database start-up check failed. Is PostgreSQL running and is ConnectionStrings:DefaultConnection correct?");
         }
     }
 }

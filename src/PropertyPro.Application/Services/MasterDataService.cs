@@ -21,14 +21,19 @@ public class MasterDataService(IAppDbContext db, IAuditService audit, ICurrentUs
         return new AdminLookupsDto(agents, localities, amenities, roles);
     }
 
-    public async Task<IReadOnlyList<PickerItemDto>> PropertyPickerAsync(string? q, CancellationToken ct)
+    /// <param name="templates">Flat-generator templates: sale listings not yet placed in a tower, drafts included.</param>
+    public async Task<IReadOnlyList<PickerItemDto>> PropertyPickerAsync(string? q, CancellationToken ct, bool templates = false)
     {
-        var query = db.Properties.AsNoTracking().Where(p => p.Status != PropertyStatus.Draft);
+        var query = templates
+            ? db.Properties.AsNoTracking().Where(p => p.BuildingId == null && p.Purpose == PropertyPurpose.Sale)
+            // Tower flats are internal inventory: generated as drafts (not on the public site) but still sellable,
+            // so leads, visits and bookings must be able to reference them. Stand-alone draft listings stay hidden.
+            : db.Properties.AsNoTracking().Where(p => p.Status != PropertyStatus.Draft || p.BuildingId != null);
         if (currentUser.IsAgent) query = query.Where(p => p.AgentId == currentUser.AgentId || p.Status == PropertyStatus.Available);
         if (!string.IsNullOrWhiteSpace(q))
         {
             var t = $"%{q.Trim()}%";
-            query = query.Where(p => EF.Functions.Like(p.Title, t) || EF.Functions.Like(p.PropertyCode, t) ||
+            query = query.Where(p => EF.Functions.Like(p.Title, t) || EF.Functions.Like(p.PropertyCode, t) || (p.UnitNumber != null && EF.Functions.Like(p.UnitNumber, t)) ||
                                      (p.Locality != null && EF.Functions.Like(p.Locality.Name, t)));
         }
         return await query.OrderBy(p => p.Title).Take(60)

@@ -25,6 +25,11 @@ public class User : BaseEntity
     public DateTime? LastLoginDate { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
+    /// <summary>Staff: owning organization. Null for website (Customer) accounts.</summary>
+    public int? OrganizationId { get; set; }
+    public Organization? Organization { get; set; }
+    /// <summary>A temporary password was assigned: the API allows nothing but a password change until it is replaced.</summary>
+    public bool MustChangePassword { get; set; }
 }
 
 public class AuditLog
@@ -38,4 +43,5 @@ public class AuditLog
     public string? EntityId { get; set; }
     public string? Details { get; set; }
     public string? IpAddress { get; set; }
+    public int? OrganizationId { get; set; }
 }

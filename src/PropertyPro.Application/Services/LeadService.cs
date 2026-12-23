@@ -290,7 +290,7 @@ public class LeadService(IAppDbContext db, ICurrentUser currentUser, IAuditServi
     /// <summary>"LD-00012 (Rahul Patel): …" — the text shown in the dashboard's recent-activity feed.</summary>
     private async Task<string> DescribeAsync(Lead lead, string text, CancellationToken ct)
     {
-        var name = await db.Customers.IgnoreQueryFilters().Where(c => c.Id == lead.CustomerId).Select(c => c.FullName).FirstOrDefaultAsync(ct) ?? "customer";
+        var name = await db.Customers.IgnoreSoftDelete().Where(c => c.Id == lead.CustomerId).Select(c => c.FullName).FirstOrDefaultAsync(ct) ?? "customer";
         return $"{lead.LeadCode} ({name}): {text}";
     }
 

@@ -17,8 +17,18 @@ namespace PropertyPro.Application.Services;
 /// second visitor or customer. Bookings are never created here: "Booking Confirmed" only links a deal that staff
 /// already closed through the lead's Convert action.
 /// </summary>
-public class VisitorService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IExclusiveLock exclusive, SettingsService settings)
+public class VisitorService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IExclusiveLock exclusive, SettingsService settings,
+    ITenantContext tenant, ISubscriptionAccess access)
 {
+    /// <summary>A QR registration is written into the property owner's organization, and only while its subscription is active.</summary>
+    private async Task<IDisposable> QrScopeAsync(int organizationId, CancellationToken ct)
+    {
+        var org = await access.GetAsync(organizationId, ct);
+        if (org is null || !org.IsOperational || !org.HasFeature(PlanFeatures.QrVisitors))
+            throw new ValidationException("propertyId", "Visitor registration for this property is not available right now. Please contact the site office.");
+        return tenant.Use(organizationId, org.IsInternal);
+    }
+
     /// <summary>A second submission for the same person and property inside this window is treated as a duplicate.</summary>
     public static readonly TimeSpan DuplicateWindow = TimeSpan.FromMinutes(30);
     private const string QrActor = "QR self-registration";
@@ -158,10 +168,13 @@ public class VisitorService(IAppDbContext db, ICurrentUser currentUser, IAuditSe
 
         return await exclusive.RunAsync($"visitor-phone:{phone}", async () =>
         {
-            var same = await db.VisitorVisits.IgnoreQueryFilters().Include(v => v.Visitor).FirstOrDefaultAsync(v => v.SubmissionId == i.SubmissionId, ct);
+            var same = await db.VisitorVisits.IgnoreSoftDelete().Include(v => v.Visitor).FirstOrDefaultAsync(v => v.SubmissionId == i.SubmissionId, ct);
             if (same is not null) return (same, same.Visitor!, false, true);
 
-            var property = await db.Properties.FirstOrDefaultAsync(p => p.Id == i.PropertyId, ct) ?? throw new ValidationException("propertyId", "Property not found.");
+            var unrestricted = tenant.Unrestricted;
+            var property = await (unrestricted ? db.Properties.IgnoreTenant() : db.Properties).FirstOrDefaultAsync(p => p.Id == i.PropertyId, ct)
+                           ?? throw new ValidationException("propertyId", "Property not found.");
+            using var scope = unrestricted ? await QrScopeAsync(property.OrganizationId, ct) : null;
             var visitor = await db.Visitors.FirstOrDefaultAsync(v => v.NormalizedPhone == phone, ct);
             var now = DateTime.UtcNow;
             if (visitor is not null)

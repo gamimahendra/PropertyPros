@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using PropertyPro.Application.Common;
 using PropertyPro.Application.Interfaces;
 using PropertyPro.Infrastructure.Persistence;
@@ -6,8 +7,9 @@ using PropertyPro.Infrastructure.Persistence;
 namespace PropertyPro.Infrastructure.Services;
 
 /// <summary>
-/// SQL Server application lock (sp_getapplock) owned by a transaction: concurrent callers for the same resource
+/// PostgreSQL transaction-scoped advisory lock (pg_advisory_xact_lock): concurrent callers for the same resource
 /// queue up, so each one sees the data the previous one committed. Works across API instances on the same database.
+/// The lock is released automatically when the transaction commits or rolls back. Waits at most 15 seconds.
 /// </summary>
 public sealed class SqlExclusiveLock(AppDbContext db) : IExclusiveLock
 {
@@ -19,11 +21,15 @@ public sealed class SqlExclusiveLock(AppDbContext db) : IExclusiveLock
         {
             db.ChangeTracker.Clear(); // a retried attempt must not re-save entities added by the failed one
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var granted = await db.Database
-                .SqlQuery<int>($"DECLARE @r int; EXEC @r = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000; SELECT @r AS [Value]")
-                .ToListAsync(ct);
-            if (granted.Count == 0 || granted[0] < 0)
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '15s'", ct);
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({resource}, 0))", ct);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+            {
                 throw new ConflictException("Someone else is updating this right now. Please try again.");
+            }
             var result = await work();
             await tx.CommitAsync(ct);
             return result;

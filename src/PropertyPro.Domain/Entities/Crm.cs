@@ -3,8 +3,11 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Domain.Entities;
 
-public class Agent : SoftDeleteEntity
+public class Agent : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
+    public Organization? Organization { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Designation { get; set; } = "Property Consultant";
     public string Phone { get; set; } = string.Empty;
@@ -26,8 +29,10 @@ public class Agent : SoftDeleteEntity
     public ICollection<Deal> Deals { get; set; } = new List<Deal>();
 }
 
-public class Customer : SoftDeleteEntity
+public class Customer : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string? AlternatePhone { get; set; }
@@ -57,8 +62,10 @@ public class Customer : SoftDeleteEntity
     public ICollection<FollowUp> FollowUps { get; set; } = new List<FollowUp>();
 }
 
-public class Lead : SoftDeleteEntity
+public class Lead : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public string LeadCode { get; set; } = string.Empty;
     public int CustomerId { get; set; }
     public Customer? Customer { get; set; }
@@ -102,8 +109,10 @@ public class LeadActivity : BaseEntity
     public User? CreatedBy { get; set; }
 }
 
-public class SiteVisit : SoftDeleteEntity
+public class SiteVisit : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public int CustomerId { get; set; }
     public Customer? Customer { get; set; }
     public int PropertyId { get; set; }
@@ -121,8 +130,10 @@ public class SiteVisit : SoftDeleteEntity
 }
 
 /// <summary>A reminder linked to a lead, or (when LeadId is null) directly to a customer.</summary>
-public class FollowUp : SoftDeleteEntity
+public class FollowUp : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public int? LeadId { get; set; }
     public Lead? Lead { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -140,8 +151,10 @@ public class FollowUp : SoftDeleteEntity
 }
 
 /// <summary>A closed sale / rental, created when a lead is converted.</summary>
-public class Deal : BaseEntity
+public class Deal : BaseEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public int LeadId { get; set; }
     public Lead? Lead { get; set; }
     public int PropertyId { get; set; }

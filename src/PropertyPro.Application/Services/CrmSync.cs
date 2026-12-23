@@ -24,7 +24,7 @@ public static class CrmSync
     {
         var ids = leadIds.Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
         if (ids.Count == 0) return;
-        var leads = await db.Leads.IgnoreQueryFilters().Where(l => ids.Contains(l.Id)).ToListAsync(ct);
+        var leads = await db.Leads.IgnoreSoftDelete().Where(l => ids.Contains(l.Id)).ToListAsync(ct);
         var next = await db.FollowUps.Where(f => f.LeadId != null && ids.Contains(f.LeadId.Value) && f.Status == FollowUpStatus.Pending)
             .GroupBy(f => f.LeadId).Select(g => new { Id = g.Key, Due = g.Min(f => f.DueDate) }).ToListAsync(ct);
         var contacted = await db.LeadActivities.Where(a => ids.Contains(a.LeadId) && ContactTypes.Contains(a.ActivityType))

@@ -10,7 +10,7 @@ using PropertyPro.Domain.Enums;
 namespace PropertyPro.Application.Services;
 
 /// <summary>
-/// Reports calculated on the server from SQL Server data. Each report loads only the (scoped, date-filtered) rows it needs
+/// Reports calculated on the server from database data. Each report loads only the (scoped, date-filtered) rows it needs
 /// and aggregates them here, returning the column / row / summary shape the Angular Reports screen renders and exports.
 /// </summary>
 public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit)
@@ -50,7 +50,7 @@ public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditSer
         bool In(DateTime? d) => d.HasValue && d >= from && d < to;
         var scope = currentUser.IsAgent ? currentUser.AgentId : q.AgentId;
 
-        var agents = await db.Agents.IgnoreQueryFilters().AsNoTracking().Select(a => new { a.Id, a.FullName, a.IsDeleted }).ToListAsync(ct);
+        var agents = await db.Agents.IgnoreSoftDelete().AsNoTracking().Select(a => new { a.Id, a.FullName, a.IsDeleted }).ToListAsync(ct);
         string AgentName(int? id) => agents.FirstOrDefault(a => a.Id == id)?.FullName ?? "Unassigned";
         var localities = await db.Localities.AsNoTracking().ToListAsync(ct);
         string LocalityName(int? id) => localities.FirstOrDefault(l => l.Id == id)?.Name ?? "";

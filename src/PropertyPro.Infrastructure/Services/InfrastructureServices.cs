@@ -28,13 +28,18 @@ public static class AppClaims
     public const string AgentId = "agent_id";
     /// <summary>Issue time in Unix milliseconds ("iat" only has seconds); used to honour "sign out everywhere".</summary>
     public const string IssuedAtMs = "iat_ms";
+    public const string OrganizationId = "org_id";
+    /// <summary>"1" for staff of the internal PropertyPro organization.</summary>
+    public const string InternalOrganization = "org_int";
+    /// <summary>"1" while a temporary password must be replaced.</summary>
+    public const string MustChangePassword = "pwd_change";
 }
 
 public class TokenService(IOptions<JwtOptions> options) : ITokenService
 {
     private readonly JwtOptions _options = options.Value;
 
-    public (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName)
+    public (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName, bool internalOrganization = false)
     {
         var issued = DateTime.UtcNow;
         var expires = issued.AddMinutes(_options.ExpiryMinutes);
@@ -48,6 +53,9 @@ public class TokenService(IOptions<JwtOptions> options) : ITokenService
             [AppClaims.IssuedAtMs] = new DateTimeOffset(issued).ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         if (user.AgentId.HasValue) claims[AppClaims.AgentId] = user.AgentId.Value.ToString();
+        if (user.OrganizationId.HasValue) claims[AppClaims.OrganizationId] = user.OrganizationId.Value.ToString();
+        if (internalOrganization) claims[AppClaims.InternalOrganization] = "1";
+        if (user.MustChangePassword) claims[AppClaims.MustChangePassword] = "1";
 
         var descriptor = new SecurityTokenDescriptor
         {
@@ -116,6 +124,10 @@ public class FileStorageOptions
     public const string Section = "FileStorage";
     /// <summary>Root folder for uploads. Kept outside wwwroot so files are only reachable through the API.</summary>
     public string RootPath { get; set; } = "App_Data/uploads";
+    /// <summary>Local (disk, default) or Database (PostgreSQL, for hosts without a persistent disk).</summary>
+    public string Provider { get; set; } = "Local";
+    /// <summary>Database provider only: uploads are refused beyond this total, so files can never fill the database.</summary>
+    public int MaxTotalMegabytes { get; set; } = 500;
 }
 
 public class LocalFileStorage(IOptions<FileStorageOptions> options) : IFileStorage

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PropertyPro.Application.Common;
 using PropertyPro.Domain.Entities;
 
 namespace PropertyPro.Infrastructure.Persistence.Configurations;
@@ -15,7 +16,8 @@ public class PropertyConfiguration : IEntityTypeConfiguration<Property>
     public void Configure(EntityTypeBuilder<Property> b)
     {
         b.ToTable("Properties");
-        b.HasQueryFilter(p => !p.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, p => !p.IsDeleted);
+        b.HasOne(p => p.Organization).WithMany().HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         b.Property(p => p.PropertyCode).HasMaxLength(20).IsRequired();
         b.Property(p => p.Title).HasMaxLength(150).IsRequired();
         b.Property(p => p.Slug).HasMaxLength(160).IsRequired();
@@ -134,7 +136,7 @@ public class AgentConfiguration : IEntityTypeConfiguration<Agent>
     public void Configure(EntityTypeBuilder<Agent> b)
     {
         b.ToTable("Agents");
-        b.HasQueryFilter(a => !a.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, a => !a.IsDeleted);
         b.Property(a => a.FullName).HasMaxLength(120).IsRequired();
         b.Property(a => a.Designation).HasMaxLength(80).IsRequired();
         b.Property(a => a.Phone).HasMaxLength(20).IsRequired();
@@ -146,7 +148,8 @@ public class AgentConfiguration : IEntityTypeConfiguration<Agent>
         b.Property(a => a.Specialization).HasMaxLength(200);
         b.Property(a => a.ReraNumber).HasMaxLength(60);
         b.Property(a => a.MonthlyTarget).HasPrecision(Money.Precision, Money.Scale);
-        b.HasIndex(a => a.Email).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(a => new { a.OrganizationId, a.Email }).IsUnique().HasFilter("\"IsDeleted\" = false");
+        b.HasOne(a => a.Organization).WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -155,7 +158,7 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
     public void Configure(EntityTypeBuilder<Customer> b)
     {
         b.ToTable("Customers");
-        b.HasQueryFilter(c => !c.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, c => !c.IsDeleted);
         b.Property(c => c.FullName).HasMaxLength(120).IsRequired();
         b.Property(c => c.Phone).HasMaxLength(20).IsRequired();
         b.Property(c => c.AlternatePhone).HasMaxLength(20);
@@ -168,7 +171,7 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(c => c.BudgetMin).HasColumnName("MinBudget").HasPrecision(Money.Precision, Money.Scale);
         b.Property(c => c.BudgetMax).HasColumnName("MaxBudget").HasPrecision(Money.Precision, Money.Scale);
         b.Property(c => c.LastActivityDate).HasColumnName("LastActivityAt");
-        b.HasIndex(c => c.Phone).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(c => new { c.OrganizationId, c.Phone }).IsUnique().HasFilter("\"IsDeleted\" = false");
         b.HasIndex(c => c.FullName);
         b.HasIndex(c => c.Email);
         b.HasIndex(c => c.AssignedAgentId);
@@ -181,7 +184,7 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
     public void Configure(EntityTypeBuilder<Lead> b)
     {
         b.ToTable("Leads");
-        b.HasQueryFilter(l => !l.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, l => !l.IsDeleted);
         b.Property(l => l.LeadCode).HasMaxLength(20).IsRequired();
         b.Property(l => l.Requirement).HasColumnName("Message").HasMaxLength(500);
         b.Property(l => l.Source).HasColumnName("LeadSource");
@@ -224,7 +227,7 @@ public class SiteVisitConfiguration : IEntityTypeConfiguration<SiteVisit>
     public void Configure(EntityTypeBuilder<SiteVisit> b)
     {
         b.ToTable("SiteVisits");
-        b.HasQueryFilter(v => !v.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, v => !v.IsDeleted);
         b.Property(v => v.VisitDate).HasColumnName("VisitAt");
         b.Property(v => v.Notes).HasMaxLength(1000);
         b.Property(v => v.Feedback).HasMaxLength(1000);
@@ -245,7 +248,7 @@ public class FollowUpConfiguration : IEntityTypeConfiguration<FollowUp>
     public void Configure(EntityTypeBuilder<FollowUp> b)
     {
         b.ToTable("FollowUps");
-        b.HasQueryFilter(f => !f.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, f => !f.IsDeleted);
         b.Property(f => f.Title).HasMaxLength(150).IsRequired();
         b.Property(f => f.DueDate).HasColumnName("DueAt");
         b.Property(f => f.CompletedDate).HasColumnName("CompletedAt");
@@ -302,9 +305,11 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(u => u.Phone).HasMaxLength(20);
         b.Property(u => u.PasswordHash).HasMaxLength(500).IsRequired();
         b.HasIndex(u => u.NormalizedEmail).IsUnique();
-        b.HasIndex(u => u.AgentId).IsUnique().HasFilter("[AgentId] IS NOT NULL");
+        b.HasIndex(u => u.AgentId).IsUnique().HasFilter("\"AgentId\" IS NOT NULL");
         b.HasOne(u => u.Role).WithMany(r => r.Users).HasForeignKey(u => u.RoleId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(u => u.Agent).WithOne(a => a.User).HasForeignKey<User>(u => u.AgentId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(u => u.Organization).WithMany().HasForeignKey(u => u.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(u => u.OrganizationId);
     }
 }
 

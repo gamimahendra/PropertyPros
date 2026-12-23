@@ -49,7 +49,7 @@ public class SettingsService(IAppDbContext db, ICurrentUser currentUser, IAuditS
 
     public async Task<SiteSettingsDto> SaveAsync(SiteSettingsDto dto, CancellationToken ct)
     {
-        if (!currentUser.IsAdmin) throw new ForbiddenException("Only an administrator can change company settings.");
+        if (!currentUser.IsSuperAdmin) throw new ForbiddenException("Only the PropertyPro Super Admin can change company settings.");
         var errors = new Dictionary<string, string[]>();
         var ctx = new ValidationContext(dto.Company);
         var results = new List<ValidationResult>();
@@ -74,7 +74,7 @@ public class SettingsService(IAppDbContext db, ICurrentUser currentUser, IAuditS
 
     public async Task<SiteSettingsDto> ResetAsync(CancellationToken ct)
     {
-        if (!currentUser.IsAdmin) throw new ForbiddenException("Only an administrator can change company settings.");
+        if (!currentUser.IsSuperAdmin) throw new ForbiddenException("Only the PropertyPro Super Admin can change company settings.");
         var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == SiteKey, ct);
         if (row != null) { db.AppSettings.Remove(row); await db.SaveChangesAsync(ct); }
         await audit.LogAsync("Updated", nameof(AppSetting), null, "Company settings restored to defaults.", ct);

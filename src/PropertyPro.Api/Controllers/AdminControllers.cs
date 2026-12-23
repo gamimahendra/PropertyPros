@@ -54,7 +54,7 @@ public class MasterDataController(MasterDataService service) : ControllerBase
     public Task<AdminLookupsDto> Lookups(CancellationToken ct) => service.LookupsAsync(ct);
 
     [HttpGet("property-picker")]
-    public Task<IReadOnlyList<PickerItemDto>> PropertyPicker([FromQuery] string? q, CancellationToken ct) => service.PropertyPickerAsync(q, ct);
+    public Task<IReadOnlyList<PickerItemDto>> PropertyPicker([FromQuery] string? q, [FromQuery] bool templates, CancellationToken ct) => service.PropertyPickerAsync(q, ct, templates);
 
     [HttpGet("lead-picker")]
     public Task<IReadOnlyList<PickerItemDto>> LeadPicker([FromQuery] string? q, [FromQuery] int? customerId, CancellationToken ct) => service.LeadPickerAsync(q, customerId, ct);
@@ -63,15 +63,15 @@ public class MasterDataController(MasterDataService service) : ControllerBase
     public Task<IReadOnlyList<LocalityDto>> Localities(CancellationToken ct) => service.LocalitiesAsync(ct);
 
     [HttpPost("localities")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<LocalityDto> CreateLocality(LocalityUpsertDto dto, CancellationToken ct) => service.SaveLocalityAsync(null, dto, ct);
 
     [HttpPut("localities/{id:int}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<LocalityDto> UpdateLocality(int id, LocalityUpsertDto dto, CancellationToken ct) => service.SaveLocalityAsync(id, dto, ct);
 
     [HttpDelete("localities/{id:int}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public async Task<IActionResult> DeleteLocality(int id, CancellationToken ct)
     {
         await service.DeleteLocalityAsync(id, ct);
@@ -82,15 +82,15 @@ public class MasterDataController(MasterDataService service) : ControllerBase
     public Task<IReadOnlyList<AmenityDto>> Amenities(CancellationToken ct) => service.AmenitiesAsync(ct);
 
     [HttpPost("amenities")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<AmenityDto> CreateAmenity(AmenityUpsertDto dto, CancellationToken ct) => service.SaveAmenityAsync(null, dto, ct);
 
     [HttpPut("amenities/{id:int}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<AmenityDto> UpdateAmenity(int id, AmenityUpsertDto dto, CancellationToken ct) => service.SaveAmenityAsync(id, dto, ct);
 
     [HttpDelete("amenities/{id:int}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public async Task<IActionResult> DeleteAmenity(int id, CancellationToken ct)
     {
         await service.DeleteAmenityAsync(id, ct);
@@ -182,12 +182,12 @@ public class SettingsController(SettingsService service) : ControllerBase
     public Task<SiteSettingsDto> Get(CancellationToken ct) => service.GetAsync(ct);
 
     [HttpPut]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<SiteSettingsDto> Save(SiteSettingsDto dto, CancellationToken ct) => service.SaveAsync(dto, ct);
 
     /// <summary>Restores the default company details (does not touch any other data).</summary>
     [HttpDelete]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [Authorize(Policy = Policies.SuperAdmin)]
     public Task<SiteSettingsDto> Reset(CancellationToken ct) => service.ResetAsync(ct);
 }
 

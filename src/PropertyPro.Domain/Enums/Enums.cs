@@ -33,7 +33,7 @@ public enum PossessionStatus
 }
 
 /// <summary>
-/// Lifecycle status of a listing. Stored as text in SQL Server (see the CHECK constraint on Properties.Status).
+/// Lifecycle status of a listing. Stored as text in the database (see the CHECK constraint on Properties.Status).
 /// Available and UnderOffer listings are shown on the public website.
 /// </summary>
 public enum PropertyStatus

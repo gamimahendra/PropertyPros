@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PropertyPro.Application.Common;
 using PropertyPro.Domain.Entities;
 
 namespace PropertyPro.Infrastructure.Persistence.Configurations;
@@ -23,14 +24,14 @@ public class PropertyVisitorConfiguration : IEntityTypeConfiguration<PropertyVis
     public void Configure(EntityTypeBuilder<PropertyVisitor> b)
     {
         b.ToTable("PropertyVisitors");
-        b.HasQueryFilter(v => !v.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, v => !v.IsDeleted);
         b.Property(v => v.VisitorCode).HasMaxLength(20).IsUnicode(false).IsRequired();
         b.Property(v => v.FullName).HasMaxLength(100).IsRequired();
         b.Property(v => v.Phone).HasMaxLength(20).IsUnicode(false).IsRequired();
         b.Property(v => v.NormalizedPhone).HasMaxLength(10).IsUnicode(false).IsRequired();
         b.Property(v => v.Email).HasMaxLength(150);
         b.Property(v => v.City).HasMaxLength(80);
-        b.HasIndex(v => v.NormalizedPhone).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(v => new { v.OrganizationId, v.NormalizedPhone }).IsUnique().HasFilter("\"IsDeleted\" = false");
         b.HasOne(v => v.Customer).WithMany().HasForeignKey(v => v.CustomerId).OnDelete(DeleteBehavior.NoAction);
     }
 }
@@ -40,7 +41,7 @@ public class VisitorVisitConfiguration : IEntityTypeConfiguration<VisitorVisit>
     public void Configure(EntityTypeBuilder<VisitorVisit> b)
     {
         b.ToTable("VisitorVisitHistory");
-        b.HasQueryFilter(v => !v.IsDeleted);
+        b.HasQueryFilter(QueryFilters.SoftDelete, v => !v.IsDeleted);
         b.Property(v => v.EntrySource).HasMaxLength(10).IsUnicode(false).IsRequired();
         b.Property(v => v.InterestedType).HasMaxLength(20).IsUnicode(false);
         b.Property(v => v.Configuration).HasMaxLength(30);

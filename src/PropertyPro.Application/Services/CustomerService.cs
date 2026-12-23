@@ -26,12 +26,18 @@ public class CustomerService(IAppDbContext db, ICurrentUser currentUser, IAuditS
         if (!string.IsNullOrWhiteSpace(query.Q))
         {
             var t = $"%{query.Q.Trim()}%";
+            // Customer ID search: "CUS-00012", "cus12" or "12".
+            var digits = System.Text.RegularExpressions.Regex.Match(query.Q.Trim(), @"^(?:cus-?)?0*(\d{1,9})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var idTerm = digits.Success && int.TryParse(digits.Groups[1].Value, out var parsedId) ? parsedId : -1;
             q = q.Where(c => EF.Functions.Like(c.FullName, t) || EF.Functions.Like(c.Phone, t) ||
                              (c.AlternatePhone != null && EF.Functions.Like(c.AlternatePhone, t)) ||
                              (c.Email != null && EF.Functions.Like(c.Email, t)) ||
                              (c.Requirement != null && EF.Functions.Like(c.Requirement, t)) ||
                              (c.City != null && EF.Functions.Like(c.City, t)) ||
-                             (c.PreferredLocation != null && EF.Functions.Like(c.PreferredLocation, t)));
+                             (c.PreferredLocation != null && EF.Functions.Like(c.PreferredLocation, t)) ||
+                             c.Id == idTerm ||
+                             db.Bookings.Any(b => b.CustomerId == c.Id && (EF.Functions.Like(b.BookingNumber, t) ||
+                                 (b.Property!.UnitNumber != null && EF.Functions.Like(b.Property.UnitNumber, t)) || EF.Functions.Like(b.Property!.PropertyCode, t))));
         }
         if (query.CustomerType.HasValue) q = q.Where(c => c.CustomerType == query.CustomerType);
         if (query.Source.HasValue) q = q.Where(c => c.Source == query.Source);

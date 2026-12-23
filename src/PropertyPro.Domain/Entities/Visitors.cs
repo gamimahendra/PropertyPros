@@ -20,8 +20,10 @@ public class PropertyVisitorQrCode : BaseEntity
 }
 
 /// <summary>A person who registered at a property. One live row per normalised 10-digit mobile number.</summary>
-public class PropertyVisitor : SoftDeleteEntity
+public class PropertyVisitor : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public string VisitorCode { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
@@ -35,8 +37,10 @@ public class PropertyVisitor : SoftDeleteEntity
 }
 
 /// <summary>One visit / registration. Repeat visitors have one row per visit.</summary>
-public class VisitorVisit : SoftDeleteEntity
+public class VisitorVisit : SoftDeleteEntity, ITenantOwned
 {
+    /// <summary>Owning organization (tenant).</summary>
+    public int OrganizationId { get; set; }
     public int VisitorId { get; set; }
     public PropertyVisitor? Visitor { get; set; }
     public int PropertyId { get; set; }

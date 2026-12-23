@@ -8,7 +8,8 @@ using PropertyPro.Domain.Enums;
 
 namespace PropertyPro.Application.Services;
 
-public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IPasswordService passwords, IFileStorage storage, ISessionGuard sessions)
+public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IPasswordService passwords, IFileStorage storage, ISessionGuard sessions,
+    SubscriptionLimits limits)
 {
     public const string PhotoFolder = "agents";
     private const string PhotoPrefix = "/api/files/agents/";
@@ -151,9 +152,11 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         if (!string.IsNullOrWhiteSpace(dto.LoginPassword))
         {
             PasswordPolicy.Validate(dto.LoginPassword, "loginPassword");
-            if (await db.Users.AnyAsync(u => u.NormalizedEmail == email.ToUpperInvariant(), ct))
+            if (await db.Users.IgnoreTenant().AnyAsync(u => u.NormalizedEmail == email.ToUpperInvariant(), ct))
                 throw new ValidationException("email", "A login with this email already exists.");
+            await limits.EnsureCanAddAsync(SubscriptionLimits.Users, ct);
         }
+        if (dto.IsActive) await limits.EnsureCanAddAsync(SubscriptionLimits.Agents, ct);
         var agent = new Agent();
         Apply(agent, dto);
         db.Agents.Add(agent);
@@ -171,10 +174,11 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         if (!string.IsNullOrWhiteSpace(dto.LoginPassword))
         {
             PasswordPolicy.Validate(dto.LoginPassword, "loginPassword");
-            if (await db.Users.AnyAsync(u => u.NormalizedEmail == email.ToUpperInvariant() && u.AgentId != id, ct))
+            if (await db.Users.IgnoreTenant().AnyAsync(u => u.NormalizedEmail == email.ToUpperInvariant() && u.AgentId != id, ct))
                 throw new ValidationException("email", "Another login already uses this email.");
         }
         var wasActive = agent.IsActive;
+        if (!wasActive && dto.IsActive) await limits.EnsureCanAddAsync(SubscriptionLimits.Agents, ct);
         var oldPhoto = OwnStoredName(agent.PhotoUrl);
         Apply(agent, dto);
         agent.ModifiedDate = DateTime.UtcNow;
@@ -216,6 +220,7 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
     public async Task<AgentListItemDto> ActivateAsync(int id, CancellationToken ct)
     {
         var agent = await db.Agents.FirstOrDefaultAsync(a => a.Id == id, ct) ?? throw new NotFoundException("Agent", id);
+        if (!agent.IsActive) await limits.EnsureCanAddAsync(SubscriptionLimits.Agents, ct);
         agent.IsActive = true;
         agent.ModifiedDate = DateTime.UtcNow;
         foreach (var u in await db.Users.Where(u => u.AgentId == id).ToListAsync(ct)) u.IsActive = true;
@@ -253,7 +258,7 @@ public class AgentService(IAppDbContext db, ICurrentUser currentUser, IAuditServ
         if (user is null)
         {
             var role = await db.Roles.FirstAsync(r => r.Name == RoleNames.Agent, ct);
-            user = new User { FullName = agent.FullName, Email = agent.Email, NormalizedEmail = agent.Email.ToUpperInvariant(), Phone = agent.Phone, RoleId = role.Id, AgentId = agent.Id, IsActive = agent.IsActive };
+            user = new User { FullName = agent.FullName, Email = agent.Email, NormalizedEmail = agent.Email.ToUpperInvariant(), Phone = agent.Phone, RoleId = role.Id, AgentId = agent.Id, IsActive = agent.IsActive, OrganizationId = agent.OrganizationId };
             db.Users.Add(user);
         }
         user.PasswordHash = passwords.Hash(user, password);

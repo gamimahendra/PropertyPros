@@ -7,8 +7,27 @@ using PropertyPro.Domain.Entities;
 
 namespace PropertyPro.Application.Services;
 
-public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions)
+public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions,
+    ISubscriptionAccess access)
 {
+    /// <summary>Token plus the user's organization and subscription state.</summary>
+    private async Task<LoginResponse> IssueAsync(User user, string role, CancellationToken ct)
+    {
+        var dto = await DtoAsync(user, role, ct);
+        var (token, expires) = tokens.CreateToken(user, role, dto.Organization?.IsInternal == true);
+        return new LoginResponse(token, expires, dto);
+    }
+
+    private async Task<CurrentUserDto> DtoAsync(User user, string role, CancellationToken ct)
+    {
+        OrganizationSummaryDto? org = null;
+        if (user.OrganizationId is { } orgId && await access.GetAsync(orgId, ct) is { } a)
+            org = new OrganizationSummaryDto(a.OrganizationId, a.Name, a.OrganizationType, a.IsInternal, a.Status, a.State, a.PlanName, a.StartDate, a.EndDate,
+                a.RemainingDays, (a.IsInternal ? PlanFeatures.All : PlanFeatures.All.Where(a.Features.Contains)).ToList());
+        return new CurrentUserDto(user.Id, user.FullName, user.Email, role, user.AgentId, user.Phone, org,
+            role == RoleNames.Admin && org?.IsInternal == true, user.MustChangePassword);
+    }
+
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
     /// <summary>Verified against unknown emails so response time does not reveal which accounts exist.</summary>
@@ -17,7 +36,7 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken ct)
     {
         var normalized = request.Email.Trim().ToUpperInvariant();
-        var user = await db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
+        var user = await db.Users.IgnoreTenant().Include(u => u.Role).FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
         const string invalid = "Invalid email or password.";
         if (user is null)
         {
@@ -40,15 +59,30 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
             throw new ValidationException("email", invalid);
         }
         if (!user.IsActive) throw new ValidationException("email", "This account has been deactivated. Please contact the administrator.");
+        var roleName = user.Role?.Name ?? RoleNames.Sales;
+        if (roleName != RoleNames.Customer)
+        {
+            // Staff always belong to an organization; its status decides whether they may sign in at all.
+            var org = user.OrganizationId is { } orgId ? await access.GetAsync(orgId, ct) : null;
+            if (org is null) throw new ValidationException("email", "This account is not linked to an organization. Please contact PropertyPro.");
+            switch (org.State)
+            {
+                case AccessStates.PendingApproval:
+                    throw new ValidationException("email", "Your registration is waiting for approval. Our team will contact you shortly.");
+                case AccessStates.Rejected:
+                    throw new ValidationException("email", "Your registration was not approved. Please contact PropertyPro for details.");
+                case AccessStates.Suspended:
+                    throw new ValidationException("email", "Your organization's account is suspended. Please contact PropertyPro.");
+            }
+        }
 
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
         user.LastLoginDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        var role = user.Role?.Name ?? RoleNames.Sales;
-        var (token, expires) = tokens.CreateToken(user, role);
+        var role = roleName;
         await audit.LogAsync("Login", nameof(User), user.Id, $"{user.Email} ({role})", ct, user.Id, user.FullName);
-        return new LoginResponse(token, expires, new CurrentUserDto(user.Id, user.FullName, user.Email, role, user.AgentId, user.Phone));
+        return await IssueAsync(user, role, ct);
     }
 
     /// <summary>Public sign-up for website visitors (Customer role: favourites, pre-filled enquiries — no admin access).</summary>
@@ -57,7 +91,7 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
         PasswordPolicy.Validate(request.Password, "password");
         var email = request.Email.Trim();
         var normalized = email.ToUpperInvariant();
-        if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized, ct))
+        if (await db.Users.IgnoreTenant().AnyAsync(u => u.NormalizedEmail == normalized, ct))
             throw new ValidationException("email", "An account with this email already exists. Try signing in instead.");
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Name == RoleNames.Customer, ct) ?? throw new InvalidOperationException("Customer role is missing — run the database setup script.");
         var user = new User
@@ -80,7 +114,7 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
         user.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return new CurrentUserDto(user.Id, user.FullName, user.Email, user.Role?.Name ?? "", user.AgentId, user.Phone);
+        return await DtoAsync(user, user.Role?.Name ?? "", ct);
     }
 
     public async Task<CurrentUserDto> MeAsync(CancellationToken ct)
@@ -88,7 +122,7 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
         var user = await db.Users.AsNoTracking().Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == currentUser.UserId, ct)
                    ?? throw new NotFoundException("User", currentUser.UserId ?? 0);
         if (!user.IsActive) throw new ForbiddenException("Your account is disabled.");
-        return new CurrentUserDto(user.Id, user.FullName, user.Email, user.Role?.Name ?? "", user.AgentId, user.Phone);
+        return await DtoAsync(user, user.Role?.Name ?? "", ct);
     }
 
     /// <summary>
@@ -100,14 +134,14 @@ public class AuthService(IAppDbContext db, ITokenService tokens, IPasswordServic
         var user = await db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == currentUser.UserId, ct) ?? throw new NotFoundException("User", currentUser.UserId ?? 0);
         if (!passwords.Verify(user, request.CurrentPassword)) throw new ValidationException("currentPassword", "Current password is incorrect.");
         PasswordPolicy.Validate(request.NewPassword, "newPassword");
+        if (passwords.Verify(user, request.NewPassword)) throw new ValidationException("newPassword", "Choose a password different from the current one.");
         user.PasswordHash = passwords.Hash(user, request.NewPassword);
+        user.MustChangePassword = false;
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await sessions.RevokeAllAsync(user.Id, ct);
         await audit.LogAsync("PasswordChanged", nameof(User), user.Id, null, ct);
-        var role = user.Role?.Name ?? RoleNames.Sales;
-        var (token, expires) = tokens.CreateToken(user, role);
-        return new LoginResponse(token, expires, new CurrentUserDto(user.Id, user.FullName, user.Email, role, user.AgentId, user.Phone));
+        return await IssueAsync(user, user.Role?.Name ?? RoleNames.Sales, ct);
     }
 
     /// <summary>Server-side sign-out: every token issued to the caller so far stops working.</summary>
@@ -128,7 +162,7 @@ public static class PasswordPolicy
     }
 }
 
-public class UserService(IAppDbContext db, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions)
+public class UserService(IAppDbContext db, IPasswordService passwords, IAuditService audit, ICurrentUser currentUser, ISessionGuard sessions, SubscriptionLimits limits)
 {
     public static readonly Dictionary<string, string[]> RolePermissions = new()
     {
@@ -155,8 +189,10 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
         Guard.Against(string.IsNullOrWhiteSpace(dto.Password), nameof(dto.Password), "Password is required for new users.");
         PasswordPolicy.Validate(dto.Password!, nameof(dto.Password));
         var normalized = dto.Email.Trim().ToUpperInvariant();
-        if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized, ct)) throw new ConflictException("A user with this email already exists.");
-        var user = new User();
+        if (await db.Users.IgnoreTenant().AnyAsync(u => u.NormalizedEmail == normalized, ct)) throw new ConflictException("A user with this email already exists.");
+        if (dto.IsActive) await limits.EnsureCanAddAsync(SubscriptionLimits.Users, ct);
+        // New staff join the administrator's own organization.
+        var user = new User { OrganizationId = currentUser.OrganizationId ?? throw new ForbiddenException("Your account is not linked to an organization.") };
         await ApplyAsync(user, dto, ct);
         user.PasswordHash = passwords.Hash(user, dto.Password!);
         db.Users.Add(user);
@@ -169,7 +205,8 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new NotFoundException("User", id);
         var normalized = dto.Email.Trim().ToUpperInvariant();
-        if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized && u.Id != id, ct)) throw new ConflictException("Another user already uses this email.");
+        if (await db.Users.IgnoreTenant().AnyAsync(u => u.NormalizedEmail == normalized && u.Id != id, ct)) throw new ConflictException("Another user already uses this email.");
+        if (!user.IsActive && dto.IsActive) await limits.EnsureCanAddAsync(SubscriptionLimits.Users, ct);
         if (id == currentUser.UserId && (!dto.IsActive || await RoleNameAsync(dto.RoleId, ct) != RoleNames.Admin))
             throw new ValidationException(nameof(dto.RoleId), "You cannot remove your own administrator access.");
         await ApplyAsync(user, dto, ct);

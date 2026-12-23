@@ -28,6 +28,7 @@ if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(config["Jwt
 // ───────────── Services ─────────────
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddScoped<ITenantContext, PropertyPro.Api.Middleware.TenantContext>();
 builder.Services.AddInfrastructure(config);
 
 builder.Services
@@ -105,7 +106,10 @@ builder.Services
                     : token.IssuedAt;
                 int? agentId = int.TryParse(principal.FindFirstValue(AppClaims.AgentId), out var a) ? a : null;
                 var guard = ctx.HttpContext.RequestServices.GetRequiredService<ISessionGuard>();
-                if (!await guard.IsValidAsync(userId, principal.FindFirstValue(ClaimTypes.Role), agentId, issued, ctx.HttpContext.RequestAborted))
+                int? orgId = int.TryParse(principal.FindFirstValue(AppClaims.OrganizationId), out var o) ? o : null;
+                var claims = new SessionClaims(userId, principal.FindFirstValue(ClaimTypes.Role), agentId, orgId,
+                    principal.FindFirstValue(AppClaims.InternalOrganization) == "1", principal.FindFirstValue(AppClaims.MustChangePassword) == "1", issued);
+                if (!await guard.IsValidAsync(claims, ctx.HttpContext.RequestAborted))
                     ctx.Fail("Your session has ended. Please sign in again.");
             }
         };
@@ -113,6 +117,7 @@ builder.Services
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOnly, p => p.RequireRole(RoleNames.Admin))
+    .AddPolicy(Policies.SuperAdmin, p => p.RequireRole(RoleNames.Admin).RequireClaim(AppClaims.InternalOrganization, "1"))
     .AddPolicy(Policies.Staff, p => p.RequireRole(RoleNames.All))
     .AddPolicy(Policies.Managers, p => p.RequireRole(RoleNames.Admin, RoleNames.Sales))
     .AddPolicy(Policies.PropertyEditors, p => p.RequireRole(RoleNames.Admin, RoleNames.Agent));
@@ -126,14 +131,26 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("public-forms", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("business-registration", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromMinutes(10) }));
 });
 
 var origins = config.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:4200"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()
-.WithExposedHeaders("Content-Disposition")));
+.WithExposedHeaders("Content-Disposition").SetPreflightMaxAge(TimeSpan.FromHours(2))));
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
-o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // By default only a proxy on this machine (nginx) is trusted. On a platform where the API is reachable solely through
+    // the platform's own proxy (Render), Proxy:TrustPlatformProxy accepts it; Proxy:ClientIpHeader names the header that
+    // proxy itself sets, so visitors keep separate rate limits and cannot choose their own address.
+    if (!config.GetValue<bool>("Proxy:TrustPlatformProxy")) return;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+    if (config["Proxy:ClientIpHeader"] is { Length: > 0 } header) o.ForwardedForHeaderName = header;
+});
 
 if (!string.IsNullOrWhiteSpace(config["Site:TimeZone"]))
     BusinessTime.TimeZone = BusinessTime.Resolve(config["Site:TimeZone"]!);
@@ -141,8 +158,10 @@ if (!string.IsNullOrWhiteSpace(config["Site:TimeZone"]))
 // ───────────── Pipeline ─────────────
 builder.Services.AddScoped<PropertyPro.Api.PropertyCreation>();
 builder.Services.AddSingleton<PropertyPro.Api.MailSender>();
+builder.Services.AddSingleton<PropertyPro.Api.MailWakeup>();
 builder.Services.AddSingleton<PropertyPro.Api.PasswordResetTokens>();
 builder.Services.AddHostedService<PropertyPro.Api.PropertyMailWorker>();
+builder.Services.AddHostedService<PropertyPro.Api.Middleware.ListingVisibilityWorker>();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
@@ -166,6 +185,7 @@ app.UseResponseCaching();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<PropertyPro.Api.Middleware.SubscriptionGate>();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapHealthChecks("/health");

@@ -201,8 +201,8 @@ public class SiteVisitService(IAppDbContext db, ICurrentUser currentUser, IAudit
 
     private async Task<string> DescribeAsync(SiteVisit v, string what, CancellationToken ct)
     {
-        var customer = await db.Customers.IgnoreQueryFilters().Where(c => c.Id == v.CustomerId).Select(c => c.FullName).FirstOrDefaultAsync(ct) ?? "customer";
-        var property = await db.Properties.IgnoreQueryFilters().Where(p => p.Id == v.PropertyId).Select(p => p.Title).FirstOrDefaultAsync(ct) ?? "property";
+        var customer = await db.Customers.IgnoreSoftDelete().Where(c => c.Id == v.CustomerId).Select(c => c.FullName).FirstOrDefaultAsync(ct) ?? "customer";
+        var property = await db.Properties.IgnoreSoftDelete().Where(p => p.Id == v.PropertyId).Select(p => p.Title).FirstOrDefaultAsync(ct) ?? "property";
         return $"Site visit for {customer} at {property} {what}.";
     }
 

@@ -1,0 +1,36 @@
+# Manual deployment of the API to the Oracle Always Free server. Never touches the database schema or data.
+# Setup (once, in GitHub > Settings):
+#   Environments > "production": add yourself as a required reviewer (manual approval before every deploy).
+#   Secrets (environment "production"): ORACLE_HOST (server IP), ORACLE_SSH_KEY (private deploy key), ORACLE_SSH_KNOWN_HOSTS
+#   (output of: ssh-keyscan <server IP>). Variable ORACLE_RID: linux-arm64 (A1 server) or linux-x64 (E2.1.Micro server).
+name: Deploy API to Oracle
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy-api
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test
+        run: dotnet test --configuration Release
+      - name: Publish (self-contained, no runtime needed on the server)
+        run: |
+          dotnet publish src/PropertyPro.Api -c Release -r "${{ vars.ORACLE_RID || 'linux-arm64' }}" --self-contained true -o out
+          tar -czf api.tar.gz -C out .
+      - name: Upload and switch release (automatic rollback if /health fails)
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.ORACLE_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.ORACLE_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          scp api.tar.gz ubuntu@"$HOST":/tmp/api-${{ github.sha }}.tar.gz
+          ssh ubuntu@"$HOST" "sudo /opt/propertypro/bin/deploy-api.sh /tmp/api-${{ github.sha }}.tar.gz && rm -f /tmp/api-${{ github.sha }}.tar.gz"

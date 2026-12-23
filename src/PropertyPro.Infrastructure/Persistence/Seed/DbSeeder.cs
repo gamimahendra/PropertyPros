@@ -1,7 +1,8 @@
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using PropertyPro.Application.Common;
 using PropertyPro.Application.Interfaces;
 using PropertyPro.Domain.Common;
 using PropertyPro.Domain.Entities;
@@ -9,7 +10,7 @@ using PropertyPro.Domain.Entities;
 namespace PropertyPro.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// Start-up checks for the SQL Server database created by the scripts in /Database.
+/// Start-up checks for the PostgreSQL database created by the scripts in /Database/PostgreSQL.
 /// - Verifies the database is reachable and the PropertyPro tables exist (clear message if the scripts were not run).
 /// - Makes sure the four roles exist.
 /// - Creates the FIRST administrator only when none exists, from configuration (User Secrets / environment):
@@ -24,14 +25,14 @@ public class DbSeeder(AppDbContext db, IPasswordService passwords, IConfiguratio
         {
             if (!await db.Database.CanConnectAsync(ct))
             {
-                logger.LogError("Cannot connect to SQL Server with ConnectionStrings:DefaultConnection. Check the server name and that PropertyProDB exists (run Database/PropertyPro_CompleteSetup.sql).");
+                logger.LogError("Cannot connect to PostgreSQL with ConnectionStrings:DefaultConnection. Check the host, credentials and that the database exists (run Database/PostgreSQL/01-install.sql).");
                 return;
             }
             await db.Roles.AnyAsync(ct);
         }
-        catch (SqlException ex) when (ex.Number == 208) // invalid object name → tables missing
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable) // tables missing
         {
-            logger.LogError("PropertyProDB has no PropertyPro tables yet. Run Database/PropertyPro_CompleteSetup.sql in SSMS, then restart the API.");
+            logger.LogError("The database has no PropertyPro tables yet. Run Database/PostgreSQL/01-install.sql with psql, then restart the API.");
             return;
         }
 
@@ -63,7 +64,7 @@ public class DbSeeder(AppDbContext db, IPasswordService passwords, IConfiguratio
             return;
         }
         var normalized = email.ToUpperInvariant();
-        var user = await db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
+        var user = await db.Users.IgnoreTenant().FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
         if (user is null)
         {
             user = new User { FullName = configuration["Bootstrap:AdminName"]?.Trim() is { Length: > 1 } n ? n : "Administrator", Email = email, NormalizedEmail = normalized };
@@ -71,6 +72,8 @@ public class DbSeeder(AppDbContext db, IPasswordService passwords, IConfiguratio
         }
         user.RoleId = adminRole.Id;
         user.IsActive = true;
+        // The bootstrap administrator runs the PropertyPro internal office, which makes it a Super Admin.
+        user.OrganizationId ??= await db.Organizations.Where(o => o.IsInternal).OrderBy(o => o.Id).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct);
         user.PasswordHash = passwords.Hash(user, password);
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Created the first administrator {Email}. Remove Bootstrap:AdminPassword from your secrets now.", email);

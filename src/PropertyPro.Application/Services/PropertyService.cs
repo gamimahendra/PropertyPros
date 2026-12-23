@@ -11,7 +11,7 @@ public sealed record UploadFile(Stream Content, string FileName, long Length);
 
 public sealed record FileDownload(Stream Content, string FileName, string ContentType);
 
-public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IFileStorage storage)
+public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, IFileStorage storage, SubscriptionLimits limits)
 {
     public const string MediaFolder = "media";
     public const string DocumentFolder = "documents";
@@ -162,6 +162,7 @@ public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditS
 
     public async Task<PropertyDetailDto> CreateAsync(PropertyUpsertDto dto, CancellationToken ct)
     {
+        await limits.EnsureCanAddAsync(SubscriptionLimits.Properties, ct);
         await ValidateReferencesAsync(dto, null, ct);
         var entity = new Property { PropertyCode = "PENDING" };
         Guard.Against(PublicStatuses.Contains(dto.Status), "media", "Add at least one photo before publishing — save the listing as a draft, upload photos, then publish.");
@@ -644,7 +645,8 @@ public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditS
         }
         var slug = baseSlug;
         var i = 2;
-        while (await db.Properties.AnyAsync(p => p.Slug == slug && p.Id != entity.Id, ct)) slug = $"{baseSlug}-{i++}";
+        // Slugs are website addresses, so they are unique across all organizations.
+        while (await db.Properties.IgnoreTenant().AnyAsync(p => p.Slug == slug && p.Id != entity.Id, ct)) slug = $"{baseSlug}-{i++}";
         return slug;
     }
 

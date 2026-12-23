@@ -71,6 +71,7 @@ public sealed class PasswordResetController(
             throw new ValidationException("token", invalid);
         PasswordPolicy.Validate(request.NewPassword, "newPassword");
         user.PasswordHash = passwords.Hash(user, request.NewPassword);
+        user.MustChangePassword = false;
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
         user.ModifiedDate = DateTime.UtcNow;

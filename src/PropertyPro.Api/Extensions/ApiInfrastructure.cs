@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using PropertyPro.Application.Common;
 using PropertyPro.Application.Interfaces;
 using PropertyPro.Domain.Common;
+using PropertyPro.Infrastructure.Services;
 
 namespace PropertyPro.Api.Extensions;
 
@@ -23,6 +24,9 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
     public bool IsAdmin => Role == RoleNames.Admin;
     public bool IsAgent => Role == RoleNames.Agent;
     public bool IsSales => Role == RoleNames.Sales;
+    public int? OrganizationId => int.TryParse(Principal?.FindFirstValue(AppClaims.OrganizationId), out var id) ? id : null;
+    /// <summary>Administrator of the PropertyPro internal office (validated against the database on every request by SessionGuard).</summary>
+    public bool IsSuperAdmin => IsAdmin && Principal?.FindFirstValue(AppClaims.InternalOrganization) == "1";
 }
 
 /// <summary>Maps application exceptions to RFC 7807 problem details. Unexpected errors are logged and hidden.</summary>
@@ -31,10 +35,11 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
         // Database constraint violations that slipped past service validation (e.g. two users saving at the same moment).
-        var sqlNumber = (exception as Microsoft.EntityFrameworkCore.DbUpdateException)?.InnerException is Microsoft.Data.SqlClient.SqlException sql ? sql.Number : 0;
-        if (sqlNumber is 2601 or 2627 or 547)
+        // PostgreSQL SQLSTATE: 23505 unique_violation, 23503 foreign_key_violation, 23514 check_violation.
+        var sqlState = (exception as Microsoft.EntityFrameworkCore.DbUpdateException)?.InnerException is Npgsql.PostgresException pg ? pg.SqlState : null;
+        if (sqlState is "23505" or "23503" or "23514")
         {
-            logger.LogWarning(exception, "Database constraint {Number} for {Method} {Path}", sqlNumber, context.Request.Method, context.Request.Path);
+            logger.LogWarning(exception, "Database constraint {SqlState} for {Method} {Path}", sqlState, context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status409Conflict;
             return await problemDetails.TryWriteAsync(new ProblemDetailsContext
             {
@@ -42,7 +47,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
                 ProblemDetails = new ProblemDetails
                 {
                     Status = StatusCodes.Status409Conflict, Title = "Conflict", Instance = context.Request.Path,
-                    Detail = sqlNumber == 547
+                    Detail = sqlState != "23505"
                         ? "The change conflicts with related records or an allowed-values rule. Refresh and try again."
                         : "A record with the same unique value already exists.",
                     Extensions = { ["traceId"] = context.TraceIdentifier }
@@ -52,6 +57,13 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
 
         var (status, title) = exception switch
         {
+            SubscriptionRestrictedException sr => (sr.Status, sr.Code switch
+            {
+                "subscription-expired" => "Subscription expired",
+                "plan-limit" => "Plan limit reached",
+                "feature-disabled" => "Module not included in your plan",
+                _ => "Not allowed"
+            }),
             ValidationException => (StatusCodes.Status400BadRequest, "Validation failed"),
             NotFoundException => (StatusCodes.Status404NotFound, "Not found"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
@@ -76,6 +88,8 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
         };
         if (exception is ValidationException ve)
             problem.Extensions["errors"] = ve.Errors;
+        if (exception is SubscriptionRestrictedException restricted)
+            problem.Extensions["code"] = restricted.Code;
         problem.Extensions["traceId"] = context.TraceIdentifier;
 
         context.Response.StatusCode = status;
@@ -84,7 +98,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IPro
 }
 
 /// <summary>
-/// SQL Server returns DateTime with Kind=Unspecified. All timestamps are stored as UTC, so serialise them with a 'Z'
+/// The database returns DateTime with Kind=Unspecified. All timestamps are stored as UTC, so serialise them with a 'Z'
 /// suffix and normalise incoming values to UTC.
 /// </summary>
 public class UtcDateTimeConverter : JsonConverter<DateTime>
@@ -114,6 +128,8 @@ public static class Policies
     public const string PropertyEditors = nameof(PropertyEditors);
     /// <summary>Admin and Sales — reports.</summary>
     public const string Managers = nameof(Managers);
+    /// <summary>Administrator of the PropertyPro internal office: organizations, plans, subscriptions, platform settings.</summary>
+    public const string SuperAdmin = nameof(SuperAdmin);
 }
 
 public static class ControllerExtensions

@@ -9,7 +9,7 @@ using PropertyPro.Infrastructure.Persistence;
 
 namespace PropertyPro.Api;
 
-public sealed class PropertyCreation(AppDbContext db, PropertyService properties, ICurrentUser actor, IConfiguration config)
+public sealed class PropertyCreation(AppDbContext db, PropertyService properties, ICurrentUser actor, IConfiguration config, MailWakeup wakeup)
 {
     public Task<PropertyDetailDto> SaveAsync(PropertyUpsertDto input, Guid requestId, CancellationToken ct)
     {
@@ -54,6 +54,7 @@ public sealed class PropertyCreation(AppDbContext db, PropertyService properties
             });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            wakeup.Signal();
             return property;
         });
     }

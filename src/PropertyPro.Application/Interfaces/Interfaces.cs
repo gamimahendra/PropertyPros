@@ -30,6 +30,18 @@ public interface IAppDbContext
     DbSet<VisitorVisit> VisitorVisits { get; }
     DbSet<VisitorStatusChange> VisitorStatusHistory { get; }
     DbSet<VisitorFollowUp> VisitorFollowUps { get; }
+    DbSet<Organization> Organizations { get; }
+    DbSet<SubscriptionPlan> SubscriptionPlans { get; }
+    DbSet<OrganizationSubscription> OrganizationSubscriptions { get; }
+    DbSet<SubscriptionPayment> SubscriptionPayments { get; }
+    DbSet<SubscriptionAudit> SubscriptionAudits { get; }
+    DbSet<Project> Projects { get; }
+    DbSet<Building> Buildings { get; }
+    DbSet<Booking> Bookings { get; }
+    DbSet<BookingInstallment> BookingInstallments { get; }
+    DbSet<CustomerPayment> CustomerPayments { get; }
+    DbSet<CustomerDocument> CustomerDocuments { get; }
+    DbSet<UnitStatusChange> UnitStatusHistory { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
@@ -42,6 +54,10 @@ public interface ICurrentUser
     string? UserName { get; }
     string? Role { get; }
     int? AgentId { get; }
+    /// <summary>Staff: the organization in the (server-validated) token.</summary>
+    int? OrganizationId { get; }
+    /// <summary>Admin of the internal PropertyPro organization: manages all organizations and subscriptions.</summary>
+    bool IsSuperAdmin { get; }
     string? IpAddress { get; }
     bool IsAdmin { get; }
     bool IsAgent { get; }
@@ -64,7 +80,8 @@ public interface IFileStorage
 
 public interface ITokenService
 {
-    (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName);
+    /// <summary>Signs a token. Organization, internal-office and must-change-password claims are re-checked on every request.</summary>
+    (string Token, DateTime ExpiresAt) CreateToken(User user, string roleName, bool internalOrganization = false);
 }
 
 public interface IPasswordService
@@ -78,9 +95,11 @@ public interface IPasswordService
 /// have the same role and agent link as when the token was issued, and the token must be newer than the user's last
 /// "sign out everywhere" (logout, password change or reset, deactivation).
 /// </summary>
+public sealed record SessionClaims(int UserId, string? Role, int? AgentId, int? OrganizationId, bool InternalOrganization, bool MustChangePassword, DateTime IssuedAtUtc);
+
 public interface ISessionGuard
 {
-    Task<bool> IsValidAsync(int userId, string? role, int? agentId, DateTime issuedAtUtc, CancellationToken ct = default);
+    Task<bool> IsValidAsync(SessionClaims claims, CancellationToken ct = default);
     /// <summary>Invalidates every token issued to the user up to now.</summary>
     Task RevokeAllAsync(int userId, CancellationToken ct = default);
     /// <summary>Re-reads the user on their next request (after a role, agent link or active-flag change).</summary>
