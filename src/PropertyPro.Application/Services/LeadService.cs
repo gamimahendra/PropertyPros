@@ -210,6 +210,8 @@ public class LeadService(IAppDbContext db, ICurrentUser currentUser, IAuditServi
         var property = await db.Properties.FirstOrDefaultAsync(p => p.Id == dto.PropertyId, ct)
                        ?? throw new ValidationException(nameof(dto.PropertyId), "Property not found.");
         Guard.Against(property.Status is PropertyStatus.Sold or PropertyStatus.Rented, nameof(dto.PropertyId), "This property is already sold or rented.");
+        var held = await db.Bookings.AsNoTracking().Where(b => b.PropertyId == property.Id && BookingStatuses.Active.Contains(b.Status)).Select(b => b.BookingNumber).FirstOrDefaultAsync(ct);
+        Guard.Against(held is not null, nameof(dto.PropertyId), $"This flat already has a booking ({held}). Complete or cancel it in Flat Inventory first.");
 
         var deal = new Deal
         {

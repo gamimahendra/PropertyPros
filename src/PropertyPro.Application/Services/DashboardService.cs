@@ -66,6 +66,18 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
             new("visits", "Scheduled Site Visits", scheduled, null, "number", "calendar", "blue", "/admin/site-visits"),
             new("converted", $"Converted ({label})", converted, Change(converted, prevConverted), "number", "trending-up", "green", "/admin/leads", new() { ["status"] = "Converted" })
         };
+        if (InventoryAccess.CanSeeFinancials(currentUser))
+        {
+            var money = await db.Bookings.AsNoTracking().Where(b => b.Status == BookingStatuses.Booked || b.Status == BookingStatuses.Completed)
+                .Select(b => new { b.FinalPrice, Paid = b.Payments.Where(x => x.Status == CustomerPaymentStatuses.Received).Sum(x => (decimal?)x.Amount) ?? 0 }).ToListAsync(ct);
+            if (money.Count > 0)
+            {
+                kpis.Add(new("booked", "Flats Booked", money.Count, null, "number", "grid", "navy", "/admin/reports", new() { ["r"] = "bookings" }));
+                kpis.Add(new("booking-value", "Booking Value", money.Sum(m => m.FinalPrice), null, "currency", "rupee", "purple", "/admin/reports", new() { ["r"] = "bookings" }));
+                kpis.Add(new("collected", "Collected", money.Sum(m => m.Paid), null, "currency", "check-circle", "green", "/admin/reports", new() { ["r"] = "collections" }));
+                kpis.Add(new("outstanding", "Outstanding", money.Sum(m => Math.Max(0, m.FinalPrice - m.Paid)), null, "currency", "clock", "orange", "/admin/reports", new() { ["r"] = "outstanding" }));
+            }
+        }
         return new DashboardSummaryDto(label, kpis, await ConversionAsync(ct));
     }
 

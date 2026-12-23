@@ -195,6 +195,7 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
         var user = new User { OrganizationId = currentUser.OrganizationId ?? throw new ForbiddenException("Your account is not linked to an organization.") };
         await ApplyAsync(user, dto, ct);
         user.PasswordHash = passwords.Hash(user, dto.Password!);
+        user.MustChangePassword = true; // the administrator knows this password, so the new user picks their own at first sign-in
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
         await audit.LogAsync("Created", nameof(User), user.Id, user.Email, ct);
@@ -215,6 +216,7 @@ public class UserService(IAppDbContext db, IPasswordService passwords, IAuditSer
         {
             PasswordPolicy.Validate(dto.Password!, nameof(dto.Password));
             user.PasswordHash = passwords.Hash(user, dto.Password!);
+            if (id != currentUser.UserId) user.MustChangePassword = true;
         }
         user.ModifiedDate = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);

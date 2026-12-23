@@ -13,7 +13,7 @@ namespace PropertyPro.Application.Services;
 /// Reports calculated on the server from database data. Each report loads only the (scoped, date-filtered) rows it needs
 /// and aggregates them here, returning the column / row / summary shape the Angular Reports screen renders and exports.
 /// </summary>
-public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit)
+public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditService audit, BookingService bookings, IClock clock)
 {
     public static readonly IReadOnlyList<ReportDefinitionDto> Definitions =
     [
@@ -30,7 +30,11 @@ public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditSer
         new("follow-ups", "Follow-ups", "Calls, WhatsApp, emails and meetings", "phone", true),
         new("agent-performance", "Agent Performance", "Leads, visits, conversions and sales by agent", "award", true),
         new("sales", "Sales & Rentals", "Closed deals with value and commission", "rupee", true),
-        new("location-inventory", "Location Summary", "Supply and average prices by locality", "map-pin", false)
+        new("location-inventory", "Location Summary", "Supply and average prices by locality", "map-pin", false),
+        new("flat-availability", "Flat Inventory by Tower", "Available, reserved, booked, sold and blocked flats per tower", "grid", false),
+        new("bookings", "Flat Bookings", "Reservations and bookings with price, received and outstanding", "file-text", true),
+        new("collections", "Collections", "Customer payments received, by receipt", "rupee", true),
+        new("outstanding", "Outstanding Payments", "Balance, overdue amount and next due date per booking", "clock", false)
     ];
 
     private static readonly PropertyStatus[] Public = [PropertyStatus.Available, PropertyStatus.UnderOffer];
@@ -334,6 +338,35 @@ public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditSer
                         S("Rentals", ds.Count(d => d.DealType == PropertyPurpose.Rent)), S("Commission", PriceFormatter.Format(ds.Sum(d => d.Commission ?? 0)))]
                 };
             }
+            case "flat-availability":
+            {
+                var units = await propsQ.Where(p => p.ProjectId != null).Select(p => new
+                {
+                    Project = p.Project!.Name, Tower = p.Building != null ? p.Building.Name : "—", p.Status, p.IsBlocked, p.Price,
+                    Booking = db.Bookings.Where(b => b.PropertyId == p.Id && BookingStatuses.Active.Contains(b.Status)).Select(b => b.Status).FirstOrDefault()
+                }).ToListAsync(ct);
+                var rows = units.GroupBy(u => new { u.Project, u.Tower }).OrderBy(g => g.Key.Project).ThenBy(g => g.Key.Tower).Select(g =>
+                {
+                    var st = g.Select(u => InventoryRules.UnitStatus(u.Status, u.IsBlocked, u.Booking)).ToList();
+                    int N(string s) => st.Count(x => x == s);
+                    return Row(("project", g.Key.Project), ("tower", g.Key.Tower), ("flats", st.Count), ("available", N(UnitStatuses.Available)), ("reserved", N(UnitStatuses.Reserved)),
+                        ("booked", N(UnitStatuses.BookingInProgress)), ("sold", N(UnitStatuses.Sold)), ("blocked", N(UnitStatuses.Blocked)), ("value", g.Sum(u => u.Price)));
+                }).ToList();
+                int T(string f) => rows.Sum(r => (int)r[f]!);
+                return result with
+                {
+                    Rows = rows,
+                    Columns = [Col("project", "Project"), Col("tower", "Tower"), Col("flats", "Flats", "number"), Col("available", "Available", "number"), Col("reserved", "Reserved", "number"),
+                        Col("booked", "Booked", "number"), Col("sold", "Sold", "number"), Col("blocked", "Blocked", "number"), Col("value", "List value", "number", "currency")],
+                    Summary = [S("Flats", T("flats")), S("Available", T("available")), S("Booked", T("booked")), S("Sold", T("sold"))]
+                };
+            }
+            case "bookings" or "outstanding" or "collections":
+            {
+                if (!InventoryAccess.CanSeeFinancials(currentUser)) throw new ForbiddenException();
+                DateOnly? fromDay = q.From.HasValue ? DateOnly.FromDateTime(BusinessTime.ToLocal(q.From.Value)) : null, toDay = q.To.HasValue ? DateOnly.FromDateTime(BusinessTime.ToLocal(q.To.Value)) : null;
+                return def.Key == "collections" ? await CollectionsAsync(result, scope, fromDay, toDay, ct) : await BookingsAsync(result, def.Key == "outstanding", scope, fromDay, toDay, ct);
+            }
             default: // location-inventory
             {
                 var props = await propsQ.Select(p => new { p.LocalityId, p.Purpose, p.Status, p.Price, p.AreaSqFt }).ToListAsync(ct);
@@ -355,6 +388,78 @@ public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditSer
                 };
             }
         }
+    }
+
+    private static string BookingLabel(string s) => s switch { BookingStatuses.Booked => "Booking in progress", BookingStatuses.Completed => "Sold", _ => s };
+    private static string FlatLabel(string? tower, string? wing, string? unit) => string.Join(" · ", new[] { tower, wing is null ? null : $"Wing {wing}", unit }.Where(x => !string.IsNullOrEmpty(x)));
+
+    /// <summary>One row per booking. The outstanding report keeps open bookings with a balance and adds what is overdue on the payment schedule.</summary>
+    private async Task<ReportResultDto> BookingsAsync(ReportResultDto result, bool outstandingOnly, int? agentId, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        await bookings.ExpireReservationsAsync(ct);
+        var bq = db.Bookings.AsNoTracking();
+        if (agentId.HasValue) bq = bq.Where(b => b.AgentId == agentId);
+        if (outstandingOnly) bq = bq.Where(b => b.Status == BookingStatuses.Booked || b.Status == BookingStatuses.Completed);
+        else
+        {
+            if (from is { } f) bq = bq.Where(b => b.BookingDate >= f);
+            if (to is { } t) bq = bq.Where(b => b.BookingDate <= t);
+        }
+        var list = await bookings.MapAsync(await bq.OrderByDescending(b => b.Id).Select(b => b.Id).ToListAsync(ct), includeLines: false, ct);
+        if (!outstandingOnly)
+        {
+            var live = list.Where(b => b.Status is BookingStatuses.Booked or BookingStatuses.Completed).ToList();
+            return result with
+            {
+                Rows = list.Select(b => Row(("date", b.BookingDate), ("number", b.BookingNumber), ("customer", b.CustomerName), ("project", b.ProjectName), ("flat", FlatLabel(b.BuildingName, b.Wing, b.UnitNumber)),
+                    ("agent", b.AgentName ?? "Unassigned"), ("status", BookingLabel(b.Status)), ("price", b.FinalPrice), ("paid", b.Paid), ("due", b.Outstanding))).ToList(),
+                Columns = [Col("date", "Booked on", "date"), Col("number", "Booking"), Col("customer", "Customer"), Col("project", "Project"), Col("flat", "Flat"), Col("agent", "Agent"), Col("status", "Status"),
+                    Col("price", "Final price", "number", "currency"), Col("paid", "Received", "number", "currency"), Col("due", "Outstanding", "number", "currency")],
+                Summary = [S("Bookings", live.Count), S("Booking value", PriceFormatter.Format(live.Sum(b => b.FinalPrice ?? 0))), S("Received", PriceFormatter.Format(live.Sum(b => b.Paid ?? 0))),
+                    S("Outstanding", PriceFormatter.Format(live.Sum(b => b.Outstanding ?? 0)))]
+            };
+        }
+        var open = list.Where(b => b.Outstanding > 0).ToList();
+        var today = clock.Today;
+        var dues = (await bookings.InstallmentsAsync(open.Select(b => b.Id).ToList(), ct)).Where(i => i.Dto.Pending > 0).ToLookup(i => i.BookingId, i => i.Dto);
+        decimal Overdue(int id) => dues[id].Where(i => i.DueDate < today).Sum(i => i.Pending);
+        return result with
+        {
+            Rows = open.OrderByDescending(b => Overdue(b.Id)).ThenByDescending(b => b.Outstanding).Select(b => Row(("number", b.BookingNumber), ("customer", b.CustomerName), ("phone", b.CustomerPhone),
+                ("project", b.ProjectName), ("flat", FlatLabel(b.BuildingName, b.Wing, b.UnitNumber)), ("agent", b.AgentName ?? "Unassigned"), ("price", b.FinalPrice), ("paid", b.Paid), ("due", b.Outstanding),
+                ("overdue", Overdue(b.Id)), ("next", dues[b.Id].Select(i => (DateOnly?)i.DueDate).Min()))).ToList(),
+            Columns = [Col("number", "Booking"), Col("customer", "Customer"), Col("phone", "Phone"), Col("project", "Project"), Col("flat", "Flat"), Col("agent", "Agent"),
+                Col("price", "Final price", "number", "currency"), Col("paid", "Received", "number", "currency"), Col("due", "Outstanding", "number", "currency"),
+                Col("overdue", "Overdue", "number", "currency"), Col("next", "Next due", "date")],
+            Summary = [S("Bookings with balance", open.Count), S("Outstanding", PriceFormatter.Format(open.Sum(b => b.Outstanding ?? 0))), S("Overdue", PriceFormatter.Format(open.Sum(b => Overdue(b.Id))))]
+        };
+    }
+
+    /// <summary>One row per receipt. Reversed payments stay visible but are not counted; cash receipts are listed for administrators only.</summary>
+    private async Task<ReportResultDto> CollectionsAsync(ReportResultDto result, int? agentId, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        var pq = db.CustomerPayments.AsNoTracking();
+        if (agentId.HasValue) pq = pq.Where(p => p.Booking!.AgentId == agentId);
+        if (from is { } f) pq = pq.Where(p => p.PaymentDate >= f);
+        if (to is { } t) pq = pq.Where(p => p.PaymentDate <= t);
+        var showCash = InventoryAccess.CanSeeCash(currentUser);
+        var hidden = !showCash && await pq.AnyAsync(p => p.Method == PaymentMethods.Cash, ct);
+        if (!showCash) pq = pq.Where(p => p.Method != PaymentMethods.Cash);
+        var ps = await pq.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).Select(p => new
+        {
+            p.PaymentDate, p.ReceiptNumber, Customer = p.Customer!.FullName, p.Booking!.BookingNumber, Tower = p.Booking.Property!.Building != null ? p.Booking.Property.Building.Name : null,
+            p.Booking.Property.Wing, p.Booking.Property.UnitNumber, Installment = p.Installment != null ? p.Installment.Title : null, p.Method, p.Reference, p.Status, p.Amount
+        }).ToListAsync(ct);
+        var got = ps.Where(p => p.Status == CustomerPaymentStatuses.Received).ToList();
+        return result with
+        {
+            Subtitle = result.Subtitle + (hidden ? " · cash receipts are visible to administrators only" : ""),
+            Rows = ps.Select(p => Row(("date", p.PaymentDate), ("receipt", p.ReceiptNumber), ("customer", p.Customer), ("booking", p.BookingNumber), ("flat", FlatLabel(p.Tower, p.Wing, p.UnitNumber)),
+                ("installment", p.Installment), ("method", p.Method), ("reference", p.Reference), ("status", p.Status), ("amount", p.Amount))).ToList(),
+            Columns = [Col("date", "Paid on", "date"), Col("receipt", "Receipt"), Col("customer", "Customer"), Col("booking", "Booking"), Col("flat", "Flat"), Col("installment", "Installment"),
+                Col("method", "Method"), Col("reference", "Reference"), Col("status", "Status"), Col("amount", "Amount", "number", "currency")],
+            Summary = [S("Receipts", got.Count), S("Collected", PriceFormatter.Format(got.Sum(p => p.Amount))), S("Reversed", ps.Count - got.Count)]
+        };
     }
 
     private IQueryable<SiteVisit> VisitsQ(int? scope)
@@ -395,6 +500,7 @@ public class ReportService(IAppDbContext db, ICurrentUser currentUser, IAuditSer
     {
         null => "",
         DateTime d => BusinessTime.ToLocal(d).ToString("dd-MMM-yyyy HH:mm", CultureInfo.InvariantCulture),
+        DateOnly d => d.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
         decimal m => m.ToString("0.##", CultureInfo.InvariantCulture),
         double x => x.ToString("0.##", CultureInfo.InvariantCulture),
         _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? ""

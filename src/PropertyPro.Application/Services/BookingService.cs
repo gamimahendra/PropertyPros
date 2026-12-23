@@ -59,13 +59,12 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
                 });
 
             var customerId = await ResolveCustomerAsync(dto, ct);
-            int? leadId = null;
+            Lead? lead = null;
             if (dto.LeadId is { } lid)
             {
-                var lead = await db.Leads.AsNoTracking().Where(l => l.Id == lid).Select(l => new { l.Id, l.CustomerId }).FirstOrDefaultAsync(ct)
-                    ?? throw new ValidationException("leadId", "Choose a valid lead.");
+                lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == lid, ct) ?? throw new ValidationException("leadId", "Choose a valid lead.");
                 Guard.Against(lead.CustomerId != customerId, "leadId", "The lead belongs to another customer.");
-                leadId = lead.Id;
+                Guard.Against(lead.Status is LeadStatus.Converted or LeadStatus.Lost, "leadId", "This lead is already closed.");
             }
 
             var today = clock.Today;
@@ -89,8 +88,8 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
 
             var b = new Booking
             {
-                BookingNumber = await NextNumberAsync("BK", ct), PropertyId = p.Id, CustomerId = customerId, LeadId = leadId,
-                AgentId = user.IsAgent ? user.AgentId : p.AgentId,
+                BookingNumber = await NextNumberAsync("BK", ct), PropertyId = p.Id, CustomerId = customerId, LeadId = lead?.Id,
+                AgentId = user.IsAgent ? user.AgentId : lead?.AssignedAgentId ?? p.AgentId,
                 Status = reserve ? BookingStatuses.Reserved : BookingStatuses.Booked, BookingDate = dto.BookingDate,
                 ReservedUntil = reserve ? dto.ReservedUntil : null, BasePrice = p.Price, AdditionalCharges = additional, DiscountAmount = discount,
                 FinalPrice = final, BookingAmount = bookingAmount, Remarks = InventoryService.Clean(dto.Remarks, "remarks", "Remarks", 1000),
@@ -104,6 +103,7 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
                 Reason = $"{b.BookingNumber}{(reserve ? $" until {b.ReservedUntil:dd MMM yyyy}" : "")}", ChangedByUserId = user.UserId });
             await SaveUniqueAsync(ct);
             await LinkHistoryAsync(b, ct);
+            if (!reserve) await ConvertLeadAsync(b, p, ct);
             if (dto.InitialPayment is { } pay) await AddPaymentCoreAsync(b, pay, ct);
             await TouchCustomerAsync(customerId, ct);
             await audit.LogAsync(reserve ? "Reserved" : "Booked", nameof(Booking), b.Id,
@@ -135,6 +135,7 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
             db.UnitStatusHistory.Add(new UnitStatusChange { PropertyId = b.PropertyId, BookingId = b.Id, Action = "Booked", FromStatus = UnitStatuses.Reserved,
                 ToStatus = UnitStatuses.BookingInProgress, Reason = b.BookingNumber, ChangedByUserId = user.UserId });
             await SaveUniqueAsync(ct);
+            await ConvertLeadAsync(b, await db.Properties.FirstAsync(x => x.Id == b.PropertyId, ct), ct);
             if (dto.InitialPayment is { } pay) await AddPaymentCoreAsync(b, pay, ct);
             await audit.LogAsync("Booked", nameof(Booking), b.Id, $"{b.BookingNumber}: reservation converted to a booking.", ct);
             return await GetAsync(b.Id, ct);
@@ -158,6 +159,7 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
             db.UnitStatusHistory.Add(new UnitStatusChange { PropertyId = b.PropertyId, BookingId = b.Id, Action = release ? "ReservationReleased" : "BookingCancelled",
                 FromStatus = from, ToStatus = UnitStatuses.Available, Reason = reason, ChangedByUserId = user.UserId });
             await db.SaveChangesAsync(ct);
+            if (!release) await ReopenLeadAsync(b, ct);
             await audit.LogAsync(release ? "Released" : "Cancelled", nameof(Booking), b.Id, $"{b.BookingNumber} {(release ? "released" : "cancelled")}: {reason}", ct);
             return await GetAsync(b.Id, ct);
         }, ct);
@@ -175,6 +177,10 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
             await SyncPropertyAsync(b.PropertyId, b.Status, ct);
             db.UnitStatusHistory.Add(new UnitStatusChange { PropertyId = b.PropertyId, BookingId = b.Id, Action = "Sold", FromStatus = UnitStatuses.BookingInProgress,
                 ToStatus = UnitStatuses.Sold, Reason = b.BookingNumber, ChangedByUserId = user.UserId });
+            // A sale that came from a lead also closes as a deal, so the sales report and agent performance include it.
+            if (b.LeadId is { } leadId && !await db.Deals.AnyAsync(d => d.LeadId == leadId, ct))
+                db.Deals.Add(new Deal { OrganizationId = b.OrganizationId, LeadId = leadId, PropertyId = b.PropertyId, CustomerId = b.CustomerId, AgentId = b.AgentId,
+                    DealType = PropertyPurpose.Sale, DealValue = b.FinalPrice, ClosedDate = clock.UtcNow, Notes = $"Flat booking {b.BookingNumber}" });
             await db.SaveChangesAsync(ct);
             await audit.LogAsync("Sold", nameof(Booking), b.Id, $"{b.BookingNumber} marked as sold.", ct);
             return await GetAsync(b.Id, ct);
@@ -446,7 +452,35 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
         return value;
     }
 
-    /// <summary>Keeps Property.Status in step with the booking for the public website. Drafts are left alone.</summary>
+    /// <summary>A booking made from a lead closes that lead as converted (its pending follow-ups are no longer needed).</summary>
+    private async Task ConvertLeadAsync(Booking b, Property p, CancellationToken ct)
+    {
+        if (b.LeadId is not { } id || await db.Leads.FirstOrDefaultAsync(l => l.Id == id, ct) is not { } lead) return;
+        if (lead.Status is LeadStatus.Converted or LeadStatus.Lost) return;
+        var now = clock.UtcNow;
+        lead.Status = LeadStatus.Converted; lead.PropertyId = b.PropertyId; lead.ConvertedDate = now; lead.StatusChangedDate = now; lead.ModifiedDate = now;
+        foreach (var f in await db.FollowUps.Where(f => f.LeadId == id && f.Status == FollowUpStatus.Pending).ToListAsync(ct))
+        { f.Status = FollowUpStatus.Cancelled; f.Outcome = "Lead converted to a booking"; }
+        db.LeadActivities.Add(new LeadActivity { LeadId = id, ActivityType = LeadActivityType.Converted, CreatedByUserId = user.UserId,
+            Description = $"Booked flat {p.UnitNumber} ({b.BookingNumber}) at {PriceFormatter.Format(b.FinalPrice)}." });
+        await db.SaveChangesAsync(ct);
+        await CrmSync.RefreshLeadsAsync(db, [id], ct);
+    }
+
+    /// <summary>Cancelling the booking puts its lead back into negotiation, so the conversion figures stay true.</summary>
+    private async Task ReopenLeadAsync(Booking b, CancellationToken ct)
+    {
+        if (b.LeadId is not { } id || await db.Leads.FirstOrDefaultAsync(l => l.Id == id, ct) is not { } lead) return;
+        if (lead.Status != LeadStatus.Converted || await db.Deals.AnyAsync(d => d.LeadId == id, ct)) return;
+        var now = clock.UtcNow;
+        lead.Status = LeadStatus.Negotiation; lead.ConvertedDate = null; lead.StatusChangedDate = now; lead.ModifiedDate = now;
+        db.LeadActivities.Add(new LeadActivity { LeadId = id, ActivityType = LeadActivityType.StatusChanged, CreatedByUserId = user.UserId,
+            Description = $"Booking {b.BookingNumber} cancelled. Lead is open again in Negotiation." });
+        await db.SaveChangesAsync(ct);
+        await CrmSync.RefreshLeadsAsync(db, [id], ct);
+    }
+
+    /// <summary>Keeps Property.Status in step with the booking for the public website. Drafts stay unpublished until they are sold.</summary>
     private async Task SyncPropertyAsync(int propertyId, string? activeStatus, CancellationToken ct)
     {
         var p = await db.Properties.FirstAsync(x => x.Id == propertyId, ct);
@@ -456,7 +490,8 @@ public class BookingService(IAppDbContext db, ICurrentUser user, IAuditService a
             BookingStatuses.Reserved or BookingStatuses.Booked => PropertyStatus.UnderOffer,
             _ => PropertyStatus.Available
         };
-        if (p.Status is PropertyStatus.Draft or PropertyStatus.Inactive or PropertyStatus.Rented) return;
+        if (p.Status is PropertyStatus.Inactive or PropertyStatus.Rented) return;
+        if (p.Status == PropertyStatus.Draft && target != PropertyStatus.Sold) return;
         if (activeStatus is null && p.Status != PropertyStatus.UnderOffer) return; // a sale made outside the booking module stays as it is
         p.Status = target;
     }

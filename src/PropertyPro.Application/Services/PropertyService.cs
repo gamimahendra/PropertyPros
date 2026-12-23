@@ -39,7 +39,7 @@ public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditS
 
     public async Task<PropertyDetailDto> GetPublicAsync(string slugOrId, CancellationToken ct)
     {
-        var q = db.Properties.Where(p => p.Status == PropertyStatus.Available || p.Status == PropertyStatus.UnderOffer || p.Status == PropertyStatus.Sold || p.Status == PropertyStatus.Rented);
+        var q = db.Properties.Where(p => p.Status == PropertyStatus.Available || p.Status == PropertyStatus.UnderOffer || ((p.Status == PropertyStatus.Sold || p.Status == PropertyStatus.Rented) && (p.ProjectId == null || p.PublishedDate != null)));
         var entity = int.TryParse(slugOrId, out var id)
             ? await q.FirstOrDefaultAsync(p => p.Id == id, ct)
             : await q.FirstOrDefaultAsync(p => p.Slug == slugOrId, ct);
