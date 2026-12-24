@@ -28,6 +28,20 @@ public static class InventoryRules
         : activeBookingStatus == BookingStatuses.Reserved ? UnitStatuses.Reserved
         : UnitStatuses.Available;
 
+    /// <summary>
+    /// Status counted on the dashboard. Tower flats are kept as drafts (not on the public site), so their own status
+    /// would report sellable stock as "Draft"; they are counted by their place in the grid instead.
+    /// </summary>
+    public static PropertyStatus StockStatus(PropertyStatus propertyStatus, bool inTower, bool blocked, string? activeBookingStatus) =>
+        !inTower || propertyStatus == PropertyStatus.Rented ? propertyStatus
+        : UnitStatus(propertyStatus, blocked, activeBookingStatus) switch
+        {
+            UnitStatuses.Available => PropertyStatus.Available,
+            UnitStatuses.Sold => PropertyStatus.Sold,
+            UnitStatuses.Blocked => PropertyStatus.Inactive,
+            _ => PropertyStatus.UnderOffer
+        };
+
     public static decimal ListFinalPrice(decimal price, decimal? additional, decimal? discount) =>
         Math.Max(0, price + (additional ?? 0) - (discount ?? 0));
 

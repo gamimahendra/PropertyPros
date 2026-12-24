@@ -134,6 +134,10 @@ public class CustomerService(IAppDbContext db, ICurrentUser currentUser, IAuditS
         var c = await db.Customers.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Customer", id);
         if (await db.Leads.AnyAsync(l => l.CustomerId == id && l.Status != LeadStatus.Converted && l.Status != LeadStatus.Lost, ct))
             throw new ConflictException("This customer has active leads. Close or mark them lost first.");
+        // Money and flats hang on this record: it must stay reachable for receipts, balances and the sale history.
+        var booking = await db.Bookings.Where(b => b.CustomerId == id && (BookingStatuses.Active.Contains(b.Status) || b.Payments.Any(p => p.Status == CustomerPaymentStatuses.Received)))
+            .Select(b => b.BookingNumber).FirstOrDefaultAsync(ct);
+        if (booking is not null) throw new ConflictException($"This customer has a booking or payment on record ({booking}) and cannot be deleted.");
         c.IsDeleted = true;
         c.DeletedDate = DateTime.UtcNow;
         // Nothing should stay scheduled for a removed customer.

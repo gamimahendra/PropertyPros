@@ -46,8 +46,10 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
     public async Task<DashboardSummaryDto> SummaryAsync(string? period, CancellationToken ct)
     {
         var (start, end, prevStart, label) = PeriodRange(period);
-        var props = await Props().GroupBy(p => p.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-        int P(PropertyStatus s) => props.FirstOrDefault(x => x.Key == s)?.Count ?? 0;
+        var props = await StockCountsAsync(ct);
+        int P(PropertyStatus s) => props.GetValueOrDefault(s);
+        // The properties list filters on the listing's own status, so with tower flats the figure is explained by the flat grid.
+        var hasFlats = await Props().AnyAsync(p => p.BuildingId != null, ct);
         var leads = Leads();
         var newLeads = await leads.CountAsync(l => l.CreatedDate >= start && l.CreatedDate < end, ct);
         var prevLeads = await leads.CountAsync(l => l.CreatedDate >= prevStart && l.CreatedDate < start, ct);
@@ -57,8 +59,8 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
         var scheduled = await Visits().CountAsync(v => (v.Status == SiteVisitStatus.Scheduled || v.Status == SiteVisitStatus.Confirmed) && v.VisitDate >= today, ct);
         var kpis = new List<DashKpiDto>
         {
-            new("total", "Total Properties", props.Sum(x => x.Count), null, "number", "building", "blue", "/admin/properties"),
-            new("available", "Available", P(PropertyStatus.Available), null, "number", "check-circle", "green", "/admin/properties", new() { ["status"] = "Available" }),
+            new("total", "Total Properties", props.Values.Sum(), null, "number", "building", "blue", "/admin/properties"),
+            new("available", "Available", P(PropertyStatus.Available), null, "number", "check-circle", "green", hasFlats ? "/admin/inventory" : "/admin/properties", new() { ["status"] = "Available" }),
             new("sold", "Sold", P(PropertyStatus.Sold), null, "number", "award", "purple", "/admin/properties", new() { ["status"] = "Sold" }),
             new("rented", "Rented", P(PropertyStatus.Rented), null, "number", "key", "teal", "/admin/properties", new() { ["status"] = "Rented" }),
             new("leads", "Total Leads", await leads.CountAsync(ct), null, "number", "users", "navy", "/admin/leads"),
@@ -98,8 +100,18 @@ public class DashboardService(IAppDbContext db, ICurrentUser currentUser)
 
     public async Task<IReadOnlyList<ChartPointDto>> PropertyStatusAsync(CancellationToken ct)
     {
-        var rows = await Props().GroupBy(p => p.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-        return StatusOrder.Select(s => new ChartPointDto(s.Label(), rows.FirstOrDefault(r => r.Key == s)?.Count ?? 0)).Where(x => x.Value > 0).ToList();
+        var counts = await StockCountsAsync(ct);
+        return StatusOrder.Select(s => new ChartPointDto(s.Label(), counts.GetValueOrDefault(s))).Where(x => x.Value > 0).ToList();
+    }
+
+    private async Task<Dictionary<PropertyStatus, int>> StockCountsAsync(CancellationToken ct)
+    {
+        var rows = await Props().Select(p => new
+        {
+            p.Status, InTower = p.BuildingId != null, p.IsBlocked,
+            Booking = db.Bookings.Where(b => b.PropertyId == p.Id && BookingStatuses.Active.Contains(b.Status)).Select(b => b.Status).FirstOrDefault()
+        }).GroupBy(x => x).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        return rows.GroupBy(r => InventoryRules.StockStatus(r.Key.Status, r.Key.InTower, r.Key.IsBlocked, r.Key.Booking)).ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
     }
 
     /// <summary>New leads and conversions per month for the last <paramref name="months"/> months (agency time zone).</summary>

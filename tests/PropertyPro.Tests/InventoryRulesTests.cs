@@ -42,4 +42,16 @@ public class InventoryRulesTests
     [InlineData(1001.5, "Rupees One Thousand One and Fifty Paise Only")]
     public void AmountInWords_uses_the_Indian_system(decimal amount, string expected) =>
         Assert.Equal(expected, AmountInWords.Rupees(amount));
+
+    [Theory]
+    [InlineData(PropertyStatus.Draft, true, false, null, PropertyStatus.Available)]
+    [InlineData(PropertyStatus.Draft, true, false, BookingStatuses.Reserved, PropertyStatus.UnderOffer)]
+    [InlineData(PropertyStatus.Draft, true, false, BookingStatuses.Booked, PropertyStatus.UnderOffer)]
+    [InlineData(PropertyStatus.Sold, true, false, BookingStatuses.Completed, PropertyStatus.Sold)]
+    [InlineData(PropertyStatus.Draft, true, true, null, PropertyStatus.Inactive)]
+    [InlineData(PropertyStatus.Rented, true, false, null, PropertyStatus.Rented)]
+    [InlineData(PropertyStatus.Draft, false, false, null, PropertyStatus.Draft)]
+    [InlineData(PropertyStatus.Available, false, false, null, PropertyStatus.Available)]
+    public void StockStatus_counts_tower_flats_by_the_grid(PropertyStatus own, bool inTower, bool blocked, string? booking, PropertyStatus expected) =>
+        Assert.Equal(expected, InventoryRules.StockStatus(own, inTower, blocked, booking));
 }

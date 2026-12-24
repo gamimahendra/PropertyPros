@@ -209,6 +209,8 @@ public class PropertyService(IAppDbContext db, ICurrentUser currentUser, IAuditS
     {
         var entity = await db.Properties.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Property", id);
         if (!currentUser.IsAdmin) throw new ForbiddenException("Only administrators can delete properties.");
+        var booking = await db.Bookings.Where(b => b.PropertyId == id && BookingStatuses.Active.Contains(b.Status)).Select(b => b.BookingNumber).FirstOrDefaultAsync(ct);
+        if (booking is not null) throw new ConflictException($"This flat has a reservation, booking or sale on record ({booking}) and cannot be deleted.");
         entity.IsDeleted = true;
         entity.DeletedDate = DateTime.UtcNow;
         entity.Status = PropertyStatus.Inactive;
